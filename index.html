@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Ponte — mande arquivos entre seus aparelhos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg">
+<link rel="apple-touch-icon" href="icone.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="vendor/peerjs.min.js"></script>
+<style>
+  :root { --bg:#0f1115; --card:#191c23; --card2:#22262f; --txt:#e8eaf0; --sub:#9aa1b2; --acc:#5b8cff; --ok:#3ecf8e; --err:#ff6b6b; --r:14px; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  body { min-height:100dvh; display:flex; justify-content:center; }
+  main { width:100%; max-width:640px; padding:20px 16px 40px; }
+  h1 { font-size:1.6rem; margin:10px 0 4px; }
+  h2 { font-size:1.05rem; margin:28px 0 10px; color:var(--sub); font-weight:600; }
+  p.sub { color:var(--sub); margin:0 0 22px; line-height:1.45; }
+  button, .btn { font:inherit; border:0; border-radius:var(--r); padding:14px 18px; cursor:pointer; background:var(--card2); color:var(--txt); font-weight:600; }
+  button.pri { background:var(--acc); color:#fff; }
+  button.big { width:100%; padding:22px; font-size:1.15rem; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.lnk { background:none; padding:6px 8px; color:var(--sub); font-weight:500; }
+  input[type=text] { font:inherit; width:100%; padding:14px 16px; border-radius:var(--r); border:2px solid var(--card2); background:var(--card); color:var(--txt); outline:none; }
+  input[type=text]:focus { border-color:var(--acc); }
+  .codein { text-transform:uppercase; letter-spacing:.3em; font-size:1.3rem; text-align:center; font-weight:700; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > input { flex:1; }
+  .card { background:var(--card); border-radius:var(--r); padding:16px; }
+  .ou { text-align:center; color:var(--sub); margin:18px 0; }
+  .hidden { display:none !important; }
+  .err { color:var(--err); min-height:1.3em; margin-top:8px; font-size:.95rem; }
+
+  /* Sala */
+  .topo { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px; }
+  .codigo { font-size:2.6rem; font-weight:800; letter-spacing:.18em; text-align:center; margin:6px 0; font-variant-numeric:tabular-nums; }
+  .status { display:flex; align-items:center; gap:8px; color:var(--sub); font-size:.95rem; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#f5b942; flex-shrink:0; }
+  .dot.on { background:var(--ok); } .dot.off { background:var(--err); }
+  .espera { text-align:center; padding:26px 16px; }
+  .espera p { color:var(--sub); margin:6px 0 0; }
+  .enviar { position:sticky; bottom:0; background:linear-gradient(transparent, var(--bg) 18%); padding-top:18px; margin-top:16px; }
+  .enviar .row button { flex-shrink:0; }
+  #fileIn { display:none; }
+
+  ul.itens { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:10px; }
+  .item { background:var(--card); border-radius:var(--r); padding:12px 14px; max-width:88%; align-self:flex-start; }
+  .item.meu { align-self:flex-end; background:#1d2740; }
+  .item .de { font-size:.78rem; color:var(--sub); margin-bottom:6px; }
+  .item .txt { white-space:pre-wrap; word-break:break-word; line-height:1.4; }
+  .item .txt a { color:#8fb0ff; }
+  .item .arq { display:flex; gap:12px; align-items:center; }
+  .item .ico { font-size:1.8rem; }
+  .item .nm { font-weight:600; word-break:break-all; }
+  .item .tm { color:var(--sub); font-size:.85rem; }
+  .item img, .item video { display:block; max-width:100%; max-height:320px; border-radius:10px; margin-bottom:8px; background:#000; }
+  .item .acoes { display:flex; gap:4px; margin-top:6px; flex-wrap:wrap; }
+  .item .acoes a, .item .acoes button { font-size:.88rem; padding:6px 10px; border-radius:8px; background:var(--card2); color:var(--txt); text-decoration:none; font-weight:500; }
+  .bar { height:5px; border-radius:3px; background:#2a2f3a; margin-top:8px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
+  .vazio { color:var(--sub); text-align:center; padding:30px 0; }
+
+  .drop { outline:3px dashed var(--acc); outline-offset:-8px; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- ===== INÍCIO ===== -->
+  <section id="vInicio">
+    <h1>📱 ⇄ 💻 Ponte</h1>
+    <p class="sub">Mande fotos, vídeos, arquivos e links entre seus aparelhos. Gere um código num aparelho e entre com ele no outro.</p>
+
+    <button class="pri big" id="btGerar">Gerar código</button>
+    <div class="ou">ou</div>
+    <div class="card">
+      <div class="row">
+        <input type="text" id="inCodigo" class="codein" placeholder="0000" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" spellcheck="false">
+        <button class="pri" id="btEntrar">Entrar</button>
+      </div>
+      <div class="err" id="errInicio"></div>
+    </div>
+
+  </section>
+
+  <!-- ===== SALA AO VIVO ===== -->
+  <section id="vSala" class="hidden">
+    <div class="topo">
+      <div class="status"><span class="dot" id="dot"></span><span id="txtStatus">Conectando…</span></div>
+      <button id="btFechar">Fechar sala</button>
+    </div>
+
+    <div class="card espera" id="caixaEspera">
+      <div style="color:var(--sub)">Código da sala</div>
+      <div class="codigo" id="txtCodigo">····</div>
+      <p>No outro aparelho, abra este site, toque em <b>Entrar</b> e digite o código.</p>
+    </div>
+
+    <ul class="itens" id="itens" style="margin-top:16px"></ul>
+    <div class="vazio hidden" id="vazio">Nada enviado ainda. Mande um arquivo ou cole um link 👇</div>
+
+    <div class="enviar">
+      <div class="row">
+        <button class="pri" id="btArquivo" title="Enviar arquivos">📎 Arquivo</button>
+        <input type="text" id="inTexto" placeholder="Texto ou link…" autocomplete="off">
+        <button id="btTexto">Enviar</button>
+      </div>
+      <input type="file" id="fileIn" multiple>
+    </div>
+  </section>
+
+</main>
+
+
+<script>
+// ================================================================
+//  Ponte — transferência direta entre aparelhos (WebRTC via PeerJS)
+//  O servidor público do PeerJS só apresenta um aparelho ao outro;
+//  os arquivos vão direto de um para o outro, sem passar por nuvem.
+// ================================================================
+const PREFIXO = 'ponte-cp-v1-';
+const DIGITOS = 4;
+const CHUNK = 64 * 1024;
+const $ = (id) => document.getElementById(id);
+const ehCelular = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+const MEU_NOME = ehCelular ? 'Celular' : 'Computador';
+
+let peer = null, conns = [], souHost = false, codigo = '';
+let itens = [];            // {id, kind, name, size, mime, text, from, time, mine, blob, url, progress, done}
+const recebendo = {};      // id -> {parts, got}
+let filaEnvio = Promise.resolve();
+let pendente = null;       // texto/link compartilhado para o app, enviado assim que alguém entrar
+
+// ---------- utilidades ----------
+const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const gerarCodigo = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10 ** DIGITOS).padStart(DIGITOS, '0');
+function fmtTam(b) { if (b < 1024) return b + ' B'; if (b < 1048576) return Math.round(b / 1024) + ' KB'; if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB'; return (b / 1073741824).toFixed(2) + ' GB'; }
+const fmtHora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const fmtData = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function icone(mime, nome) {
+  if (/^image\//.test(mime)) return '🖼️'; if (/^video\//.test(mime)) return '🎬'; if (/^audio\//.test(mime)) return '🎵';
+  if (/pdf/.test(mime) || /\.pdf$/i.test(nome)) return '📕'; if (/zip|rar|7z|compressed/.test(mime)) return '🗜️'; return '📄';
+}
+function mostrar(v) { for (const s of ['vInicio', 'vSala']) $(s).classList.toggle('hidden', s !== v); window.scrollTo(0, 0); }
+function setStatus(txt, estado) { $('txtStatus').textContent = txt; $('dot').className = 'dot ' + (estado || ''); }
+
+
+// ---------- início ----------
+
+$('btGerar').onclick = () => criarSala();
+$('btEntrar').onclick = () => entrarSala($('inCodigo').value);
+$('inCodigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') entrarSala($('inCodigo').value); });
+$('inCodigo').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); $('errInicio').textContent = ''; if (e.target.value.length === DIGITOS) entrarSala(e.target.value); });
+
+function novoPeer(id) {
+  if (typeof Peer === 'undefined') throw new Error('Sem internet: não consegui carregar a Ponte.');
+  return new Peer(id, { debug: 1, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] } });
+}
+
+function entrarNaTelaDaSala() {
+  itens = []; conns = []; $('itens').innerHTML = ''; $('inTexto').value = '';
+  $('caixaEspera').classList.remove('hidden'); $('vazio').classList.add('hidden');
+  mostrar('vSala');
+}
+
+function criarSala(tentativa = 0) {
+  souHost = true; codigo = gerarCodigo();
+  entrarNaTelaDaSala();
+  $('txtCodigo').textContent = codigo;
+  setStatus('Preparando a sala…');
+  try { peer = novoPeer(PREFIXO + codigo); } catch (e) { voltarInicio(e.message); return; }
+  peer.on('open', () => setStatus('Esperando o outro aparelho…'));
+  peer.on('connection', (c) => ligarConexao(c));
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id' && tentativa < 8) { peer.destroy(); criarSala(tentativa + 1); return; }
+    erroPeer(e);
+  });
+  peer.on('disconnected', () => { if (peer && !peer.destroyed) peer.reconnect(); });
+}
+
+function entrarSala(cod) {
+  cod = (cod || '').replace(/\D/g, '');
+  if (cod.length !== DIGITOS) { $('errInicio').textContent = 'O código tem ' + DIGITOS + ' números.'; return; }
+  souHost = false; codigo = cod;
+  entrarNaTelaDaSala();
+  $('caixaEspera').classList.add('hidden');
+  setStatus('Procurando a sala ' + cod + '…');
+  try { peer = novoPeer(); } catch (e) { voltarInicio(e.message); return; }
+  peer.on('open', () => ligarConexao(peer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME } })));
+  peer.on('error', erroPeer);
+}
+
+function erroPeer(e) {
+  console.warn(e);
+  if (e.type === 'peer-unavailable') return voltarInicio('Sala não encontrada. Confira o código (e se a sala ainda está aberta no outro aparelho).');
+  if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') {
+    if (!conns.some((c) => c.open)) return voltarInicio('Sem conexão com a internet. Tente de novo.');
+    return; // já conectados direto: o servidor de apresentação não é mais necessário
+  }
+  if (!conns.some((c) => c.open)) voltarInicio('Algo deu errado (' + e.type + '). Tente de novo.');
+}
+
+function voltarInicio(msg) {
+  encerrarConexoes();
+  mostrar('vInicio');
+  $('errInicio').textContent = msg || '';
+}
+
+function encerrarConexoes() {
+  for (const c of conns) { try { c.send({ t: 'bye' }); } catch {} }
+  setTimeout(() => { for (const c of conns) try { c.close(); } catch {} ; conns = []; if (peer) { peer.destroy(); peer = null; } }, 150);
+}
+
+// ---------- conexão ----------
+function ligarConexao(c) {
+  c.on('open', () => {
+    conns.push(c);
+    const nome = (c.metadata && c.metadata.nome) || 'outro aparelho';
+    c._nome = nome;
+    if (souHost) c.send({ t: 'hello', nome: MEU_NOME });
+    $('caixaEspera').classList.add('hidden');
+    atualizarStatusConectado();
+    if (pendente) { $('inTexto').value = pendente; pendente = null; enviarTexto(); }
+    else if (!itens.length) $('vazio').classList.remove('hidden');
+  });
+  c.on('data', (m) => receber(c, m));
+  c.on('close', () => { conns = conns.filter((x) => x !== c); if ($('vSala').classList.contains('hidden')) return; atualizarStatusConectado(); });
+  c.on('error', (e) => console.warn('conn', e));
+}
+
+function atualizarStatusConectado() {
+  const abertas = conns.filter((c) => c.open);
+  if (abertas.length) setStatus('Conectado com ' + abertas.map((c) => c._nome).join(', ') + ' · sala ' + codigo, 'on');
+  else if (souHost) { setStatus('O outro aparelho saiu. Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
+  else setStatus('Desconectado da sala', 'off');
+}
+
+function enviarPara(msg, exceto) { for (const c of conns) if (c !== exceto && c.open) c.send(msg); }
+
+async function esperarBuffer() {
+  // controle de fluxo: não enche a memória do canal com arquivo grande
+  while (conns.some((c) => c.open && ((c.dataChannel && c.dataChannel.bufferedAmount > 2 * 1048576) || (c.bufferSize || 0) > 16))) await sleep(15);
+}
+
+// ---------- receber ----------
+function receber(c, m) {
+  if (!m || !m.t) return;
+  if (souHost && m.t !== 'hello' && m.t !== 'bye' && m.t !== 'ack') enviarPara(m, c); // host repassa p/ outros (sala com 3+)
+  switch (m.t) {
+    case 'hello': c._nome = m.nome; atualizarStatusConectado(); break;
+    case 'bye': setTimeout(atualizarStatusConectado, 50); break;
+    case 'text': addItem({ ...m.item, mine: false, done: true }); break;
+    case 'file-start': recebendo[m.item.id] = { parts: [], got: 0 }; addItem({ ...m.item, mine: false, progress: 0 }); break;
+    case 'chunk': {
+      const r = recebendo[m.id]; if (!r) return;
+      const data = m.data instanceof ArrayBuffer ? m.data : m.data.buffer ? m.data.buffer.slice(m.data.byteOffset, m.data.byteOffset + m.data.byteLength) : m.data;
+      r.parts.push(data); r.got += data.byteLength;
+      const it = itens.find((i) => i.id === m.id); if (it) { it.progress = it.size ? r.got / it.size : 1; atualizarProgresso(it); }
+      break;
+    }
+    case 'file-end': {
+      const r = recebendo[m.id]; const it = itens.find((i) => i.id === m.id); if (!r || !it) return;
+      it.blob = new Blob(r.parts, { type: it.mime || 'application/octet-stream' }); it.done = true; it.progress = 1;
+      delete recebendo[m.id]; renderItem(it);
+      c.send({ t: 'ack', id: m.id });
+      break;
+    }
+    case 'ack': { const it = itens.find((i) => i.id === m.id); if (it) { it.entregue = true; renderItem(it); } break; }
+  }
+}
+
+// ---------- enviar ----------
+$('btArquivo').onclick = () => $('fileIn').click();
+$('fileIn').onchange = (e) => { for (const f of e.target.files) enfileirarArquivo(f); e.target.value = ''; };
+$('btTexto').onclick = enviarTexto;
+$('inTexto').addEventListener('keydown', (e) => { if (e.key === 'Enter') enviarTexto(); });
+
+function semConexao() { if (!conns.some((c) => c.open)) { alert('Ainda não tem outro aparelho na sala.'); return true; } return false; }
+
+function enviarTexto() {
+  const text = $('inTexto').value.trim(); if (!text || semConexao()) return;
+  const item = { id: uid(), kind: 'text', text, from: MEU_NOME, time: Date.now() };
+  enviarPara({ t: 'text', item });
+  addItem({ ...item, mine: true, done: true });
+  $('inTexto').value = '';
+}
+
+function enfileirarArquivo(file) {
+  if (semConexao()) return;
+  const item = { id: uid(), kind: 'file', name: file.name, size: file.size, mime: file.type, from: MEU_NOME, time: Date.now() };
+  addItem({ ...item, mine: true, blob: file, progress: 0, done: false, naFila: true });
+  filaEnvio = filaEnvio.then(() => enviarArquivo(file, item)).catch((e) => console.error(e));
+}
+
+async function enviarArquivo(file, item) {
+  const it = itens.find((i) => i.id === item.id); if (it) { it.naFila = false; renderItem(it); }
+  enviarPara({ t: 'file-start', item });
+  for (let off = 0; off < file.size; off += CHUNK) {
+    const data = await file.slice(off, off + CHUNK).arrayBuffer();
+    await esperarBuffer();
+    enviarPara({ t: 'chunk', id: item.id, data });
+    if (it) { it.progress = Math.min(1, (off + data.byteLength) / file.size); atualizarProgresso(it); }
+  }
+  await esperarBuffer();
+  enviarPara({ t: 'file-end', id: item.id });
+  if (it) { it.done = true; it.progress = 1; renderItem(it); }
+}
+
+// arrastar e soltar (no PC) e colar
+document.addEventListener('dragover', (e) => { if ($('vSala').classList.contains('hidden')) return; e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('drop'); });
+document.addEventListener('drop', (e) => { document.body.classList.remove('drop'); if ($('vSala').classList.contains('hidden')) return; e.preventDefault(); for (const f of e.dataTransfer.files) enfileirarArquivo(f); });
+document.addEventListener('paste', (e) => {
+  if ($('vSala').classList.contains('hidden') || document.activeElement === $('inTexto')) return;
+  for (const f of e.clipboardData.files) enfileirarArquivo(f);
+});
+
+// ---------- renderização ----------
+function addItem(it) {
+  itens.push(it); $('vazio').classList.add('hidden');
+  const li = document.createElement('li'); li.id = 'it-' + it.id;
+  $('itens').appendChild(li); renderItem(it, li);
+  li.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function linkify(el, text) {
+  const partes = text.split(/(https?:\/\/[^\s]+)/g);
+  for (const p of partes) {
+    if (/^https?:\/\//.test(p)) { const a = document.createElement('a'); a.href = p; a.textContent = p; a.target = '_blank'; a.rel = 'noopener noreferrer'; el.appendChild(a); }
+    else el.appendChild(document.createTextNode(p));
+  }
+}
+
+function montarItem(it, li, aoVivo) {
+  li.className = 'item' + (it.mine ? ' meu' : '');
+  li.innerHTML = '';
+  const de = document.createElement('div'); de.className = 'de';
+  de.textContent = (it.mine ? 'Você' : it.from) + ' · ' + fmtHora(it.time);
+  li.appendChild(de);
+
+  if (it.kind === 'text') {
+    const t = document.createElement('div'); t.className = 'txt'; linkify(t, it.text); li.appendChild(t);
+    const ac = document.createElement('div'); ac.className = 'acoes';
+    const cp = document.createElement('button'); cp.textContent = 'Copiar';
+    cp.onclick = async () => { try { await navigator.clipboard.writeText(it.text); cp.textContent = 'Copiado ✔'; } catch { cp.textContent = 'Não deu'; } setTimeout(() => (cp.textContent = 'Copiar'), 1500); };
+    ac.appendChild(cp); li.appendChild(ac);
+    return;
+  }
+
+  if (it.blob && it.done && !it.url) it.url = URL.createObjectURL(it.blob);
+  if (it.url && /^image\//.test(it.mime)) { const im = document.createElement('img'); im.src = it.url; im.alt = it.name; li.appendChild(im); }
+  else if (it.url && /^video\//.test(it.mime)) { const v = document.createElement('video'); v.src = it.url; v.controls = true; v.playsInline = true; v.preload = 'metadata'; li.appendChild(v); }
+
+  const arq = document.createElement('div'); arq.className = 'arq';
+  arq.innerHTML = '<span class="ico"></span><div><div class="nm"></div><div class="tm"></div></div>';
+  arq.querySelector('.ico').textContent = icone(it.mime || '', it.name);
+  arq.querySelector('.nm').textContent = it.name;
+  let estado = fmtTam(it.size);
+  if (aoVivo) {
+    if (it.mine) estado += it.entregue ? ' · ✔ entregue' : it.naFila ? ' · na fila' : it.done ? ' · finalizando…' : ' · enviando ' + Math.round((it.progress || 0) * 100) + '%';
+    else if (!it.done) estado += ' · recebendo ' + Math.round((it.progress || 0) * 100) + '%';
+  }
+  arq.querySelector('.tm').textContent = estado;
+  li.appendChild(arq);
+
+  if (aoVivo && !(it.mine ? it.entregue : it.done)) {
+    const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>';
+    bar.firstChild.style.width = Math.round((it.progress || 0) * 100) + '%'; li.appendChild(bar);
+  }
+  if (it.url) {
+    const ac = document.createElement('div'); ac.className = 'acoes';
+    const a = document.createElement('a'); a.href = it.url; a.download = it.name; a.textContent = '⬇ Baixar';
+    ac.appendChild(a); li.appendChild(ac);
+  }
+}
+
+function renderItem(it, li) { li = li || $('it-' + it.id); if (li) montarItem(it, li, true); }
+let rafPend = new Set();
+function atualizarProgresso(it) {
+  if (rafPend.has(it.id)) return; rafPend.add(it.id);
+  requestAnimationFrame(() => { rafPend.delete(it.id); renderItem(it); });
+}
+
+// ---------- fechar sala ----------
+
+window.addEventListener('beforeunload', (e) => { if (!$('vSala').classList.contains('hidden') && itens.length) { e.preventDefault(); e.returnValue = ''; } });
+
+
+$('btFechar').onclick = () => {
+  if (itens.length && !confirm('Fechar a sala? Tudo que foi enviado aqui some (o que você já baixou continua no aparelho).')) return;
+  for (const i of itens) if (i.url) URL.revokeObjectURL(i.url);
+  itens = [];
+  voltarInicio('');
+};
+// Compartilhado pelo menu "Compartilhar" do celular (app instalado): já cria a sala com o link pronto
+(() => {
+  const q = new URLSearchParams(location.search);
+  const txt = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('\n').trim();
+  if (!txt) return;
+  history.replaceState(null, '', location.pathname);
+  pendente = txt;
+  criarSala();
+  $('inTexto').value = txt;
+})();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
