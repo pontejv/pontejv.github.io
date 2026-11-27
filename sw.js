@@ -1,6 +1,6 @@
 // Guarda a "casca" do app no aparelho para abrir instantaneamente.
 // Busca a versão nova em segundo plano (stale-while-revalidate).
-const CACHE = 'ponte-v5';
+const CACHE = 'ponte-v6';
 const ARQUIVOS = ['./', './index.html', './vendor/peerjs.min.js', './manifest.webmanifest', './icone.svg'];
 
 self.addEventListener('install', (e) => {

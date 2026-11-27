@@ -24,6 +24,15 @@
   .hidden { display:none !important; }
 
   .marca { font-size:.95rem; font-weight:600; letter-spacing:-.01em; }
+  .cabeca { display:flex; justify-content:space-between; align-items:center; }
+  .instalar { position:relative; }
+  button.logo { width:26px; height:26px; padding:0; border:0; border-radius:50%; overflow:hidden; display:block; opacity:.85; transition:opacity .12s, transform .12s; }
+  button.logo:hover { opacity:1; transform:scale(1.06); border:0; }
+  button.logo img { width:100%; height:100%; display:block; }
+  .pop { position:absolute; right:0; top:36px; z-index:5; width:230px; padding:12px; background:var(--soft); border:1px solid var(--line); }
+  .pop button { width:100%; height:42px; }
+  .dica { font-size:.82rem; line-height:1.45; color:var(--sub); margin-top:10px; }
+  .dica b { color:var(--ink); font-weight:500; }
   .rotulo { font-family:var(--mono); font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--sub); }
 
   button { font:inherit; font-size:.95rem; font-weight:500; border:1px solid var(--line); background:transparent; color:var(--ink);
@@ -97,7 +106,16 @@
 <main>
 
   <section id="vInicio">
-    <div class="marca">Ponte</div>
+    <div class="cabeca">
+      <div class="marca">Ponte</div>
+      <div class="instalar hidden" id="instalar">
+        <button class="logo" id="btLogo" aria-label="Baixar o app" title="Baixar o app"><img src="icone.svg" alt=""></button>
+        <div class="pop hidden" id="pop">
+          <button class="pri" id="btInstalar">Baixar app</button>
+          <div class="dica hidden" id="dica"></div>
+        </div>
+      </div>
+    </div>
     <div class="centro">
       <button class="pri big" id="btGerar">Gerar código</button>
       <div class="ou"><span class="rotulo">ou</span></div>
@@ -145,7 +163,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 5;
+const VERSAO = 6;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -466,6 +484,39 @@ $('btFechar').onclick = () => {
   pendente = txt;
   criarSala();
   $('inTexto').value = txt;
+})();
+
+// Logo redonda: só aparece no navegador (some quando já está instalado como app)
+(() => {
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (instalado) return;
+  let pedido = null; // evento do Chrome/Edge que abre a janela "Instalar app"
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedido = e; });
+  window.addEventListener('appinstalled', () => $('instalar').classList.add('hidden'));
+  $('instalar').classList.remove('hidden');
+
+  const pop = $('pop');
+  $('btLogo').onclick = (e) => { e.stopPropagation(); pop.classList.toggle('hidden'); $('dica').classList.add('hidden'); };
+  pop.onclick = (e) => e.stopPropagation();
+  document.addEventListener('click', () => pop.classList.add('hidden'));
+
+  $('btInstalar').onclick = async () => {
+    if (pedido) {
+      pedido.prompt();
+      const { outcome } = await pedido.userChoice; pedido = null;
+      if (outcome === 'accepted') $('instalar').classList.add('hidden');
+      pop.classList.add('hidden');
+      return;
+    }
+    // Navegador sem botão automático: explica o caminho manual
+    const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    $('dica').innerHTML = ios
+      ? 'Toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.'
+      : ehCelular
+        ? 'Toque nos <b>⋮</b> do navegador e depois em <b>Instalar app</b>.'
+        : 'Clique no ícone de <b>instalar</b> na barra de endereço, ou em <b>⋮</b> → <b>Instalar Ponte</b>.';
+    $('dica').classList.remove('hidden');
+  };
 })();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
