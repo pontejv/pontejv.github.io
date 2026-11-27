@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Ponte",
   "short_name": "Ponte",
   "description": "Mande arquivos e links entre seus aparelhos",
@@ -8,11 +9,20 @@
   "background_color": "#0e0f12",
   "theme_color": "#0e0f12",
   "icons": [
-    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icone.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "share_target": {
-    "action": "./",
-    "method": "GET",
-    "params": { "title": "title", "text": "text", "url": "url" }
+    "action": "./compartilhar",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "arquivos", "accept": ["*/*", "image/*", "video/*", "audio/*", "application/*", "text/*"] }]
+    }
   }
 }

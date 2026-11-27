@@ -54,8 +54,7 @@
   /* Início */
   #vInicio { flex:1; display:flex; flex-direction:column; }
   .centro { flex:1; display:flex; flex-direction:column; justify-content:center; padding-bottom:10vh; }
-  .ou { display:flex; align-items:center; gap:14px; margin:28px 0; }
-  .ou::before, .ou::after { content:""; flex:1; height:1px; background:var(--line); }
+  .espaco { height:16px; }
   .codein { font-family:var(--mono) !important; text-align:center; font-size:1.4rem !important; letter-spacing:.5em; padding-left:.5em !important; height:64px !important; }
   #btEntrar { height:64px; padding:0 26px; }
   .err { color:var(--err); min-height:1.4em; margin-top:10px; font-size:.88rem; }
@@ -99,6 +98,11 @@
   .selecao button { border:0; height:auto; padding:4px 2px 4px 8px; color:var(--sub); font-size:1.1rem; line-height:1; }
   .selecao button:hover { color:var(--ink); }
   .item .desc { margin-top:10px; }
+  .pedidos { list-style:none; margin:0; padding:0; }
+  .pedido { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid var(--line); animation:entra .2s ease-out; }
+  .pedido .nm { font-weight:500; }
+  .pedido button { height:40px; padding:0 14px; font-size:.9rem; }
+  @keyframes entra { from { opacity:0; transform:translateY(-4px); } }
   .drop main { outline:1px dashed var(--acc); outline-offset:-10px; }
 </style>
 </head>
@@ -118,7 +122,7 @@
     </div>
     <div class="centro">
       <button class="pri big" id="btGerar">Gerar código</button>
-      <div class="ou"><span class="rotulo">ou</span></div>
+      <div class="espaco"></div>
       <div class="row">
         <input type="text" id="inCodigo" class="codein" placeholder="0000" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" spellcheck="false" aria-label="Código da sala">
         <button id="btEntrar">Entrar</button>
@@ -141,6 +145,7 @@
       <div class="codigo" id="txtCodigo">····</div>
     </div>
 
+    <ul class="pedidos" id="pedidos"></ul>
     <ul class="itens" id="itens"></ul>
     <div class="vazio hidden" id="vazio">Nada enviado ainda</div>
 
@@ -163,7 +168,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 6;
+const VERSAO = 8;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -175,7 +180,6 @@ let peer = null, conns = [], souHost = false, codigo = '';
 let itens = [];            // {id, kind, name, size, mime, text, from, time, mine, blob, url, progress, done}
 const recebendo = {};      // id -> {parts, got}
 let filaEnvio = Promise.resolve();
-let pendente = null;       // texto/link compartilhado para o app, enviado assim que alguém entrar
 
 // ---------- utilidades ----------
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -236,7 +240,15 @@ function entrarSala(cod) {
   $('caixaEspera').classList.add('hidden');
   setStatus('Procurando a sala ' + cod + '…');
   try { peer = novoPeer(); } catch (e) { voltarInicio(e.message); return; }
-  peer.on('open', () => ligarConexao(peer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME } })));
+  const meuPeer = peer;
+  peer.on('open', () => {
+    const c = peer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME } });
+    ligarConexao(c);
+    // Achou a sala mas a conexão direta não abre: costuma ser rede bloqueando (faculdade, empresa, 4G/5G)
+    setTimeout(() => {
+      if (peer === meuPeer && !c.open) voltarInicio('Achei a sala, mas esta rede bloqueou a conexão. Tente com os dois no mesmo Wi-Fi, ou rotear a internet do celular para o PC.');
+    }, 15000);
+  });
   peer.on('error', erroPeer);
 }
 
@@ -250,7 +262,16 @@ function erroPeer(e) {
   if (!conns.some((c) => c.open)) voltarInicio('Algo deu errado (' + e.type + '). Tente de novo.');
 }
 
+// Tela acesa enquanto a sala está conectada (o celular não apaga no meio de um envio)
+let travaTela = null;
+async function manterTelaAcesa() {
+  try { if ('wakeLock' in navigator && !travaTela && document.visibilityState === 'visible') { travaTela = await navigator.wakeLock.request('screen'); travaTela.addEventListener('release', () => { travaTela = null; }); } } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (conns.length && !$('vSala').classList.contains('hidden')) manterTelaAcesa(); });
+
 function voltarInicio(msg) {
+  if (travaTela) { travaTela.release().catch(() => {}); travaTela = null; }
+  $('pedidos').innerHTML = '';
   encerrarConexoes();
   mostrar('vInicio');
   $('errInicio').textContent = msg || '';
@@ -262,20 +283,43 @@ function encerrarConexoes() {
 }
 
 // ---------- conexão ----------
+// Só entra na lista "conns" quem foi aceito por quem criou a sala.
 function ligarConexao(c) {
   c.on('open', () => {
-    conns.push(c);
-    const nome = (c.metadata && c.metadata.nome) || 'outro aparelho';
-    c._nome = nome;
-    if (souHost) c.send({ t: 'hello', nome: MEU_NOME });
-    $('caixaEspera').classList.add('hidden');
-    atualizarStatusConectado();
-    if (pendente) { $('inTexto').value = pendente; pendente = null; enviarTexto(); }
-    else if (!itens.length) $('vazio').classList.remove('hidden');
+    c._nome = (c.metadata && c.metadata.nome) || 'Outro aparelho';
+    if (souHost) pedirAprovacao(c);
+    else setStatus('Esperando o outro aparelho aceitar…');
   });
   c.on('data', (m) => receber(c, m));
-  c.on('close', () => { conns = conns.filter((x) => x !== c); if ($('vSala').classList.contains('hidden')) return; atualizarStatusConectado(); });
+  c.on('close', () => {
+    tirarPedido(c);
+    conns = conns.filter((x) => x !== c);
+    if ($('vSala').classList.contains('hidden')) return;
+    atualizarStatusConectado();
+  });
   c.on('error', (e) => console.warn('conn', e));
+}
+
+function pedirAprovacao(c) {
+  const li = document.createElement('li'); li.className = 'pedido'; c._pedido = li;
+  li.innerHTML = '<span class="nm"></span><div class="row"><button class="pri">Aceitar</button><button>Recusar</button></div>';
+  li.querySelector('.nm').textContent = c._nome + ' quer entrar';
+  const [ok, nao] = li.querySelectorAll('button');
+  ok.onclick = () => { tirarPedido(c); c._aceito = true; conns.push(c); c.send({ t: 'aceito', nome: MEU_NOME }); conectado(); };
+  nao.onclick = () => { tirarPedido(c); try { c.send({ t: 'recusado' }); } catch {} setTimeout(() => c.close(), 300); };
+  $('pedidos').appendChild(li);
+  if (navigator.vibrate) navigator.vibrate(60);
+}
+function tirarPedido(c) { if (c._pedido) { c._pedido.remove(); c._pedido = null; } }
+
+// Ao conectar: some o código, e se veio algo compartilhado do celular, envia sozinho
+let autoEnviar = false;
+function conectado() {
+  $('caixaEspera').classList.add('hidden');
+  atualizarStatusConectado();
+  manterTelaAcesa();
+  if (autoEnviar) { autoEnviar = false; enviar(); }
+  else if (!itens.length) $('vazio').classList.remove('hidden');
 }
 
 function atualizarStatusConectado() {
@@ -295,6 +339,12 @@ async function esperarBuffer() {
 // ---------- receber ----------
 function receber(c, m) {
   if (!m || !m.t) return;
+  if (!souHost && !c._aceito) {
+    if (m.t === 'aceito') { c._aceito = true; c._nome = m.nome || c._nome; conns.push(c); conectado(); }
+    else if (m.t === 'recusado') voltarInicio('O outro aparelho recusou a entrada.');
+    return;
+  }
+  if (souHost && !c._aceito) return; // ignora quem ainda não foi aceito
   if (souHost && m.t !== 'hello' && m.t !== 'bye' && m.t !== 'ack') enviarPara(m, c); // host repassa p/ outros (sala com 3+)
   switch (m.t) {
     case 'hello': c._nome = m.nome; atualizarStatusConectado(); break;
@@ -475,15 +525,34 @@ $('btFechar').onclick = () => {
   itens = [];
   voltarInicio('');
 };
-// Compartilhado pelo menu "Compartilhar" do celular (app instalado): já cria a sala com o link pronto
-(() => {
+// Compartilhado pelo menu "Compartilhar" do celular (app instalado): fotos, vídeos, arquivos, links.
+// Já cria a sala com tudo selecionado; quando o outro aparelho for aceito, envia sozinho.
+(async () => {
   const q = new URLSearchParams(location.search);
-  const txt = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('\n').trim();
-  if (!txt) return;
+  let txt = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('\n').trim();
+  const files = [];
+  if (q.has('compartilhado') && 'caches' in window) {
+    try {
+      const base = new URL('./', location.href).href;
+      const cache = await caches.open('ponte-compartilhado');
+      const meta = await cache.match(base + 'compartilhado/meta');
+      if (meta) {
+        const m = await meta.json();
+        txt = m.texto || txt;
+        for (let i = 0; i < m.arquivos.length; i++) {
+          const r = await cache.match(base + 'compartilhado/' + i);
+          if (r) files.push(new File([await r.blob()], m.arquivos[i].nome, { type: m.arquivos[i].tipo }));
+        }
+      }
+    } catch (e) { console.warn(e); }
+    caches.delete('ponte-compartilhado');
+  }
+  if (!txt && !files.length) return;
   history.replaceState(null, '', location.pathname);
-  pendente = txt;
   criarSala();
+  autoEnviar = true;
   $('inTexto').value = txt;
+  if (files.length) selecionar(files);
 })();
 
 // Logo redonda: só aparece no navegador (some quando já está instalado como app)
