@@ -1,6 +1,6 @@
 // Guarda a "casca" do app no aparelho para abrir instantaneamente.
 // Busca a versão nova em segundo plano (stale-while-revalidate).
-const CACHE = 'ponte-v11';
+const CACHE = 'ponte-v12';
 const COMPARTILHADO = 'ponte-compartilhado';
 const ARQUIVOS = ['./', './index.html', './vendor/peerjs.min.js', './manifest.webmanifest', './icone.svg', './icone-192.png'];
 
