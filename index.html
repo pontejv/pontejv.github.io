@@ -168,7 +168,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 9;
+const VERSAO = 10;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -287,6 +287,7 @@ function voltarInicio(msg) {
   if (travaTela) { travaTela.release().catch(() => {}); travaTela = null; }
   $('pedidos').innerHTML = '';
   encerrarConexoes();
+  limparMinhaPasta();
   mostrar('vInicio');
   $('errInicio').textContent = msg || '';
 }
@@ -463,6 +464,60 @@ async function esperarBuffer() {
   while (conns.some((c) => c.open && ((c.dataChannel && c.dataChannel.bufferedAmount > 2 * 1048576) || (c.bufferSize || 0) > 16))) await sleep(15);
 }
 
+// ---------- arquivos grandes direto no disco (OPFS) ----------
+// Arquivo grande recebido vai pedaço por pedaço para uma área privada do navegador,
+// em vez de ficar inteiro na memória (o que faria o celular fechar a Ponte).
+// Só esta aba enxerga; tudo é apagado ao fechar a sala (ou ao abrir a Ponte de novo, se ela foi fechada à força).
+const DISCO_A_PARTIR = 16 * 1048576;
+const SESSAO = uid();
+const temDisco = !!(navigator.storage && navigator.storage.getDirectory && window.FileSystemFileHandle && 'createWritable' in FileSystemFileHandle.prototype);
+let pastaSessao = null;
+// cada aba segura um "cadeado" enquanto está aberta: pasta sem dono é de aba que já fechou
+if (navigator.locks) navigator.locks.request('ponte-' + SESSAO, () => new Promise(() => {}));
+
+async function pastaRecebendo() { return (await navigator.storage.getDirectory()).getDirectoryHandle('recebendo', { create: true }); }
+async function minhaPasta() {
+  if (!pastaSessao) pastaSessao = (await pastaRecebendo()).getDirectoryHandle(SESSAO, { create: true });
+  return pastaSessao;
+}
+
+function abrirNoDisco(r, id) {
+  if (!temDisco) return;
+  r.fila = (async () => {
+    r.fh = await (await minhaPasta()).getFileHandle(id, { create: true });
+    r.w = await r.fh.createWritable();
+  })().catch((e) => { console.warn('sem disco, usando memória', e); r.w = null; });
+}
+
+function falhaDisco(c, r, id, e) {
+  if (r.erro) return;
+  console.warn('disco', e);
+  r.erro = e; r.parts = [];
+  if (r.w) { r.w.abort().catch(() => {}); r.w = null; }
+  const it = itens.find((i) => i.id === id);
+  if (it) { it.erro = e && e.name === 'QuotaExceededError' ? 'sem espaço no aparelho' : 'erro ao salvar'; renderItem(it); }
+  try { c.send({ t: 'falhou', id }); } catch {}
+}
+
+async function limparMinhaPasta() {
+  for (const id in recebendo) { const r = recebendo[id]; if (r.w) r.w.abort().catch(() => {}); delete recebendo[id]; }
+  if (!temDisco || !pastaSessao) return;
+  pastaSessao = null;
+  try { await (await pastaRecebendo()).removeEntry(SESSAO, { recursive: true }); } catch (e) { console.warn(e); }
+}
+
+// Ao abrir: apaga o que sobrou de abas que fecharam no meio de um recebimento
+(async () => {
+  if (!temDisco) return;
+  try {
+    const vivos = new Set(navigator.locks ? (await navigator.locks.query()).held.map((l) => l.name) : []);
+    const pasta = await pastaRecebendo();
+    for await (const nome of pasta.keys()) {
+      if (nome !== SESSAO && !vivos.has('ponte-' + nome)) await pasta.removeEntry(nome, { recursive: true }).catch(() => {});
+    }
+  } catch (e) { console.warn(e); }
+})();
+
 // ---------- receber ----------
 function receber(c, m) {
   if (!m || !m.t) return;
@@ -477,22 +532,39 @@ function receber(c, m) {
     case 'hello': c._nome = m.nome; atualizarStatusConectado(); break;
     case 'bye': setTimeout(atualizarStatusConectado, 50); break;
     case 'text': addItem({ ...m.item, mine: false, done: true }); break;
-    case 'file-start': recebendo[m.item.id] = { parts: [], got: 0 }; addItem({ ...m.item, mine: false, progress: 0 }); break;
+    case 'file-start': {
+      const r = recebendo[m.item.id] = { parts: [], got: 0 };
+      addItem({ ...m.item, mine: false, progress: 0 });
+      if (m.item.size >= DISCO_A_PARTIR) abrirNoDisco(r, m.item.id);
+      break;
+    }
     case 'chunk': {
-      const r = recebendo[m.id]; if (!r) return;
+      const r = recebendo[m.id]; if (!r || r.erro) return;
       const data = m.data instanceof ArrayBuffer ? m.data : m.data.buffer ? m.data.buffer.slice(m.data.byteOffset, m.data.byteOffset + m.data.byteLength) : m.data;
-      r.parts.push(data); r.got += data.byteLength;
+      r.got += data.byteLength;
+      if (r.fila) r.fila = r.fila.then(() => (r.erro ? null : r.w ? r.w.write(data) : r.parts.push(data))).catch((e) => falhaDisco(c, r, m.id, e));
+      else r.parts.push(data);
       const it = itens.find((i) => i.id === m.id); if (it) { it.progress = it.size ? r.got / it.size : 1; atualizarProgresso(it); }
       break;
     }
     case 'file-end': {
       const r = recebendo[m.id]; const it = itens.find((i) => i.id === m.id); if (!r || !it) return;
-      it.blob = new Blob(r.parts, { type: it.mime || 'application/octet-stream' }); it.done = true; it.progress = 1;
-      delete recebendo[m.id]; renderItem(it);
-      c.send({ t: 'ack', id: m.id });
+      const pronto = (blob) => {
+        delete recebendo[m.id];
+        it.blob = blob; it.done = true; it.progress = 1; renderItem(it);
+        c.send({ t: 'ack', id: m.id });
+      };
+      if (!r.fila) { pronto(new Blob(r.parts, { type: it.mime || 'application/octet-stream' })); break; }
+      r.fila.then(async () => {
+        if (r.erro) return;
+        if (!r.w) return pronto(new Blob(r.parts, { type: it.mime || 'application/octet-stream' }));
+        await r.w.close(); r.w = null;
+        pronto(await r.fh.getFile());
+      }).catch((e) => falhaDisco(c, r, m.id, e));
       break;
     }
     case 'ack': { const it = itens.find((i) => i.id === m.id); if (it) { it.entregue = true; renderItem(it); } break; }
+    case 'falhou': { const it = itens.find((i) => i.id === m.id && i.mine); if (it) { it.erro = 'não coube no outro aparelho'; renderItem(it); } break; }
   }
 }
 
@@ -616,14 +688,15 @@ function montarItem(it, li, aoVivo) {
   arq.querySelector('.nm').textContent = it.name;
   let estado = fmtTam(it.size);
   if (aoVivo) {
-    if (it.mine) estado += it.entregue ? ' · entregue' : it.naFila ? ' · na fila' : it.done ? ' · finalizando…' : ' · enviando ' + Math.round((it.progress || 0) * 100) + '%';
+    if (it.erro) estado += ' · ' + it.erro;
+    else if (it.mine) estado += it.entregue ? ' · entregue' : it.naFila ? ' · na fila' : it.done ? ' · finalizando…' : ' · enviando ' + Math.round((it.progress || 0) * 100) + '%';
     else if (!it.done) estado += ' · recebendo ' + Math.round((it.progress || 0) * 100) + '%';
   }
   arq.querySelector('.tm').textContent = estado;
   li.appendChild(arq);
   if (it.desc) { const d = document.createElement('div'); d.className = 'txt desc'; linkify(d, it.desc); li.appendChild(d); }
 
-  if (aoVivo && !(it.mine ? it.entregue : it.done)) {
+  if (aoVivo && !it.erro && !(it.mine ? it.entregue : it.done)) {
     const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>';
     bar.firstChild.style.width = Math.round((it.progress || 0) * 100) + '%'; li.appendChild(bar);
   }
