@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f2f1ec">
+<meta name="theme-color" content="#0e0f12">
 <title>Ponte</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg">
@@ -12,8 +12,8 @@
 <script src="vendor/peerjs.min.js"></script>
 <style>
   :root {
-    --bg:#f2f1ec; --ink:#111110; --sub:#8a8880; --line:#dcdad3; --soft:#e8e6df;
-    --ok:#1f7a4d; --err:#c2321f;
+    --bg:#0e0f12; --ink:#eceef2; --sub:#80858f; --line:#25282f; --soft:#181a1f; --acc:#5b8cff; --acc2:#7aa2ff;
+    --ok:#3ecf8e; --err:#ff6b6b;
     --sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Consolas, monospace;
   }
@@ -26,18 +26,18 @@
   .marca { font-size:.95rem; font-weight:600; letter-spacing:-.01em; }
   .rotulo { font-family:var(--mono); font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color:var(--sub); }
 
-  button { font:inherit; font-size:.95rem; font-weight:500; border:1px solid var(--ink); background:transparent; color:var(--ink);
+  button { font:inherit; font-size:.95rem; font-weight:500; border:1px solid var(--line); background:transparent; color:var(--ink);
     padding:0 18px; height:48px; cursor:pointer; transition:background .12s, color .12s; -webkit-tap-highlight-color:transparent; }
-  button:hover { background:var(--ink); color:var(--bg); }
-  button.pri { background:var(--ink); color:var(--bg); }
-  button.pri:hover { background:#2b2b29; }
+  button:hover { border-color:var(--ink); }
+  button.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  button.pri:hover { background:var(--acc2); border-color:var(--acc2); }
   button.big { width:100%; height:64px; font-size:1.05rem; }
   button.min { border:0; height:auto; padding:4px 0; color:var(--sub); font-size:.88rem; }
   button.min:hover { background:none; color:var(--ink); }
 
   input[type=text] { font:inherit; width:100%; height:48px; padding:0 14px; border:1px solid var(--line); background:transparent; color:var(--ink); outline:none; }
-  input[type=text]::placeholder { color:#b3b1a9; }
-  input[type=text]:focus { border-color:var(--ink); }
+  input[type=text]::placeholder { color:#4f535c; }
+  input[type=text]:focus { border-color:var(--acc); position:relative; z-index:1; }
   .row { display:flex; align-items:stretch; }
   .row > input { flex:1; min-width:0; }
   .row > * + * { margin-left:-1px; }
@@ -55,7 +55,7 @@
   #vSala { flex:1; display:flex; flex-direction:column; }
   .topo { display:flex; justify-content:space-between; align-items:center; padding-bottom:16px; border-bottom:1px solid var(--line); }
   .status { display:flex; align-items:center; gap:8px; color:var(--sub); font-size:.85rem; margin-top:4px; }
-  .dot { width:6px; height:6px; background:#c9a227; flex-shrink:0; }
+  .dot { width:6px; height:6px; background:#e0b341; flex-shrink:0; }
   .dot.on { background:var(--ok); } .dot.off { background:var(--err); }
 
   .espera { padding:56px 0 40px; text-align:center; border-bottom:1px solid var(--line); }
@@ -64,11 +64,11 @@
   ul.itens { list-style:none; padding:0; margin:0; flex:1; }
   .item { padding:16px 0; border-bottom:1px solid var(--line); }
   .item .de { margin-bottom:8px; }
-  .item.meu .de { color:#b3b1a9; }
+  .item.meu .de { color:var(--acc); }
   .item .txt { white-space:pre-wrap; word-break:break-word; line-height:1.5; font-size:.98rem; }
-  .item .txt a { color:var(--ink); text-underline-offset:3px; }
+  .item .txt a { color:var(--acc2); text-underline-offset:3px; }
   .item .arq { display:flex; gap:14px; align-items:center; }
-  .item .ico { font-family:var(--mono); font-size:.68rem; letter-spacing:.06em; border:1px solid var(--ink); width:46px; height:46px; display:flex; align-items:center; justify-content:center; flex-shrink:0; text-transform:uppercase; }
+  .item .ico { font-family:var(--mono); font-size:.68rem; letter-spacing:.06em; border:1px solid var(--line); color:var(--acc2); width:46px; height:46px; display:flex; align-items:center; justify-content:center; flex-shrink:0; text-transform:uppercase; }
   .item .nm { font-weight:500; word-break:break-all; font-size:.95rem; }
   .item .tm { color:var(--sub); font-size:.8rem; font-family:var(--mono); margin-top:3px; }
   .item img, .item video { display:block; max-width:100%; max-height:340px; margin-bottom:12px; background:var(--soft); }
@@ -76,12 +76,21 @@
   .item .acoes a, .item .acoes button { font-size:.85rem; color:var(--ink); text-decoration:underline; text-underline-offset:3px; border:0; padding:0; height:auto; background:none; font-weight:500; }
   .item .acoes button:hover { background:none; color:var(--ink); }
   .bar { height:2px; background:var(--soft); margin-top:12px; }
-  .bar i { display:block; height:100%; width:0; background:var(--ink); transition:width .2s; }
+  .bar i { display:block; height:100%; width:0; background:var(--acc); transition:width .2s; }
   .vazio { color:var(--sub); text-align:center; padding:48px 0; font-size:.9rem; }
 
   .enviar { position:sticky; bottom:0; background:var(--bg); padding:16px 0 calc(4px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); margin-top:auto; }
   #fileIn { display:none; }
-  .drop main { outline:1px dashed var(--ink); outline-offset:-10px; }
+  .selecao { list-style:none; margin:0 0 12px; padding:0; border:1px solid var(--line); max-height:180px; overflow-y:auto; }
+  .selecao li { display:flex; align-items:center; gap:12px; padding:8px 12px; }
+  .selecao li + li { border-top:1px solid var(--line); }
+  .selecao .ico { font-family:var(--mono); font-size:.62rem; letter-spacing:.06em; text-transform:uppercase; color:var(--acc2); border:1px solid var(--line); width:34px; height:34px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .selecao .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.9rem; }
+  .selecao .tm { color:var(--sub); font-family:var(--mono); font-size:.75rem; flex-shrink:0; }
+  .selecao button { border:0; height:auto; padding:4px 2px 4px 8px; color:var(--sub); font-size:1.1rem; line-height:1; }
+  .selecao button:hover { color:var(--ink); }
+  .item .desc { margin-top:10px; }
+  .drop main { outline:1px dashed var(--acc); outline-offset:-10px; }
 </style>
 </head>
 <body>
@@ -118,6 +127,7 @@
     <div class="vazio hidden" id="vazio">Nada enviado ainda</div>
 
     <div class="enviar">
+      <ul class="selecao hidden" id="selecao"></ul>
       <div class="row">
         <button class="pri" id="btArquivo" title="Enviar arquivos">Arquivo</button>
         <input type="text" id="inTexto" placeholder="Texto ou link" autocomplete="off">
@@ -135,6 +145,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
+const VERSAO = 5;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -179,6 +190,7 @@ function novoPeer(id) {
 
 function entrarNaTelaDaSala() {
   itens = []; conns = []; $('itens').innerHTML = ''; $('inTexto').value = '';
+  selecionados = []; renderSelecao();
   $('caixaEspera').classList.remove('hidden'); $('vazio').classList.add('hidden');
   mostrar('vSala');
 }
@@ -290,10 +302,43 @@ function receber(c, m) {
 }
 
 // ---------- enviar ----------
+// Arquivos escolhidos ficam separados aqui até tocar em Enviar (dá pra escrever uma descrição antes)
+let selecionados = [];
 $('btArquivo').onclick = () => $('fileIn').click();
-$('fileIn').onchange = (e) => { for (const f of e.target.files) enfileirarArquivo(f); e.target.value = ''; };
-$('btTexto').onclick = enviarTexto;
-$('inTexto').addEventListener('keydown', (e) => { if (e.key === 'Enter') enviarTexto(); });
+$('fileIn').onchange = (e) => { selecionar(e.target.files); e.target.value = ''; };
+$('btTexto').onclick = enviar;
+$('inTexto').addEventListener('keydown', (e) => { if (e.key === 'Enter') enviar(); });
+
+function selecionar(files) {
+  if (!files || !files.length) return;
+  selecionados.push(...files);
+  renderSelecao();
+  $('inTexto').focus();
+}
+
+function renderSelecao() {
+  const ul = $('selecao'); ul.innerHTML = '';
+  ul.classList.toggle('hidden', !selecionados.length);
+  $('inTexto').placeholder = selecionados.length ? 'Descrição (opcional)' : 'Texto ou link';
+  $('btTexto').classList.toggle('pri', !!selecionados.length);
+  selecionados.forEach((f, idx) => {
+    const li = document.createElement('li');
+    li.innerHTML = '<span class="ico"></span><span class="nm"></span><span class="tm"></span><button title="Remover" aria-label="Remover">×</button>';
+    li.querySelector('.ico').textContent = icone(f.type || '', f.name);
+    li.querySelector('.nm').textContent = f.name;
+    li.querySelector('.tm').textContent = fmtTam(f.size);
+    li.querySelector('button').onclick = () => { selecionados.splice(idx, 1); renderSelecao(); };
+    ul.appendChild(li);
+  });
+}
+
+function enviar() {
+  if (!selecionados.length) return enviarTexto();
+  if (semConexao()) return;
+  const desc = $('inTexto').value.trim();
+  selecionados.forEach((f, idx) => enfileirarArquivo(f, idx === 0 ? desc : ''));
+  selecionados = []; $('inTexto').value = ''; renderSelecao();
+}
 
 function semConexao() { if (!conns.some((c) => c.open)) { alert('Ainda não tem outro aparelho na sala.'); return true; } return false; }
 
@@ -305,9 +350,8 @@ function enviarTexto() {
   $('inTexto').value = '';
 }
 
-function enfileirarArquivo(file) {
-  if (semConexao()) return;
-  const item = { id: uid(), kind: 'file', name: file.name, size: file.size, mime: file.type, from: MEU_NOME, time: Date.now() };
+function enfileirarArquivo(file, desc) {
+  const item = { id: uid(), kind: 'file', name: file.name, size: file.size, mime: file.type, desc: desc || '', from: MEU_NOME, time: Date.now() };
   addItem({ ...item, mine: true, blob: file, progress: 0, done: false, naFila: true });
   filaEnvio = filaEnvio.then(() => enviarArquivo(file, item)).catch((e) => console.error(e));
 }
@@ -329,10 +373,10 @@ async function enviarArquivo(file, item) {
 // arrastar e soltar (no PC) e colar
 document.addEventListener('dragover', (e) => { if ($('vSala').classList.contains('hidden')) return; e.preventDefault(); document.documentElement.classList.add('drop'); });
 document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.documentElement.classList.remove('drop'); });
-document.addEventListener('drop', (e) => { document.documentElement.classList.remove('drop'); if ($('vSala').classList.contains('hidden')) return; e.preventDefault(); for (const f of e.dataTransfer.files) enfileirarArquivo(f); });
+document.addEventListener('drop', (e) => { document.documentElement.classList.remove('drop'); if ($('vSala').classList.contains('hidden')) return; e.preventDefault(); selecionar(e.dataTransfer.files); });
 document.addEventListener('paste', (e) => {
-  if ($('vSala').classList.contains('hidden') || document.activeElement === $('inTexto')) return;
-  for (const f of e.clipboardData.files) enfileirarArquivo(f);
+  if ($('vSala').classList.contains('hidden') || !e.clipboardData.files.length) return;
+  e.preventDefault(); selecionar(e.clipboardData.files);
 });
 
 // ---------- renderização ----------
@@ -368,7 +412,7 @@ function montarItem(it, li, aoVivo) {
   }
 
   if (it.blob && it.done && !it.url) it.url = URL.createObjectURL(it.blob);
-  if (it.url && /^image\//.test(it.mime)) { const im = document.createElement('img'); im.src = it.url; im.alt = it.name; li.appendChild(im); }
+  if (it.url && /^image\//.test(it.mime)) { const im = document.createElement('img'); im.onerror = () => im.remove(); im.src = it.url; im.alt = it.name; li.appendChild(im); }
   else if (it.url && /^video\//.test(it.mime)) { const v = document.createElement('video'); v.src = it.url; v.controls = true; v.playsInline = true; v.preload = 'metadata'; li.appendChild(v); }
 
   const arq = document.createElement('div'); arq.className = 'arq';
@@ -382,6 +426,7 @@ function montarItem(it, li, aoVivo) {
   }
   arq.querySelector('.tm').textContent = estado;
   li.appendChild(arq);
+  if (it.desc) { const d = document.createElement('div'); d.className = 'txt desc'; linkify(d, it.desc); li.appendChild(d); }
 
   if (aoVivo && !(it.mine ? it.entregue : it.done)) {
     const bar = document.createElement('div'); bar.className = 'bar'; bar.innerHTML = '<i></i>';
@@ -423,7 +468,14 @@ $('btFechar').onclick = () => {
   $('inTexto').value = txt;
 })();
 
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const jaTinha = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+  // Versão nova publicada: recarrega sozinho, mas só se não estiver no meio de uma sala
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (jaTinha && $('vSala').classList.contains('hidden')) location.reload();
+  });
+}
 </script>
 </body>
 </html>
