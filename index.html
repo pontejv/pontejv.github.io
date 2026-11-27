@@ -168,7 +168,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 8;
+const VERSAO = 9;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -218,15 +218,21 @@ function entrarNaTelaDaSala() {
 }
 
 function criarSala(tentativa = 0) {
+  if (peer) { peer.removeAllListeners(); peer.destroy(); peer = null; }
+  fecharServidor(); peerFalhou = false;
   souHost = true; codigo = gerarCodigo();
   entrarNaTelaDaSala();
   $('txtCodigo').textContent = codigo;
   setStatus('Preparando a sala…');
+  // código já em uso (no PeerJS ou no retransmissor): sorteia outro
+  let trocou = false;
+  const outroCodigo = () => { if (trocou || tentativa >= 8) return; trocou = true; criarSala(tentativa + 1); };
   try { peer = novoPeer(PREFIXO + codigo); } catch (e) { voltarInicio(e.message); return; }
-  peer.on('open', () => setStatus('Esperando o outro aparelho…'));
+  servidorAnfitriao(codigo, outroCodigo);
+  peer.on('open', () => { if (!conns.length) setStatus('Esperando o outro aparelho…'); });
   peer.on('connection', (c) => ligarConexao(c));
   peer.on('error', (e) => {
-    if (e.type === 'unavailable-id' && tentativa < 8) { peer.destroy(); criarSala(tentativa + 1); return; }
+    if (e.type === 'unavailable-id') return outroCodigo();
     erroPeer(e);
   });
   peer.on('disconnected', () => { if (peer && !peer.destroyed) peer.reconnect(); });
@@ -241,19 +247,27 @@ function entrarSala(cod) {
   setStatus('Procurando a sala ' + cod + '…');
   try { peer = novoPeer(); } catch (e) { voltarInicio(e.message); return; }
   const meuPeer = peer;
+  let direta = null, desistiu = false;
+  // Plano B: a conexão direta não abriu (rede de empresa/faculdade bloqueando) → vai pelo retransmissor
+  const planoB = () => {
+    if (desistiu || peer !== meuPeer || (direta && direta.open)) return;
+    desistiu = true;
+    if (direta) direta.removeAllListeners();
+    meuPeer.removeAllListeners(); meuPeer.destroy(); peer = null;
+    servidorConvidado(cod);
+  };
   peer.on('open', () => {
-    const c = peer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME } });
-    ligarConexao(c);
-    // Achou a sala mas a conexão direta não abre: costuma ser rede bloqueando (faculdade, empresa, 4G/5G)
-    setTimeout(() => {
-      if (peer === meuPeer && !c.open) voltarInicio('Achei a sala, mas esta rede bloqueou a conexão. Tente com os dois no mesmo Wi-Fi, ou rotear a internet do celular para o PC.');
-    }, 15000);
+    direta = peer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME } });
+    ligarConexao(direta);
+    setTimeout(planoB, 7000);
   });
-  peer.on('error', erroPeer);
+  peer.on('error', (e) => { if (!conns.some((c) => c.open)) planoB(); else erroPeer(e); });
+  setTimeout(() => { if (!meuPeer.open) planoB(); }, 7000); // nem o servidor de apresentação respondeu
 }
 
 function erroPeer(e) {
   console.warn(e);
+  if (souHost && wsSala && wsSala.readyState <= 1) { peerFalhou = true; return; } // a sala segue aberta pelo retransmissor
   if (e.type === 'peer-unavailable') return voltarInicio('Sala não encontrada. Confira o código (e se a sala ainda está aberta no outro aparelho).');
   if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') {
     if (!conns.some((c) => c.open)) return voltarInicio('Sem conexão com a internet. Tente de novo.');
@@ -279,7 +293,120 @@ function voltarInicio(msg) {
 
 function encerrarConexoes() {
   for (const c of conns) { try { c.send({ t: 'bye' }); } catch {} }
-  setTimeout(() => { for (const c of conns) try { c.close(); } catch {} ; conns = []; if (peer) { peer.destroy(); peer = null; } }, 150);
+  const ws = wsSala; wsSala = null;
+  setTimeout(() => {
+    for (const c of conns) try { c.close(); } catch {}
+    conns = []; if (peer) { peer.destroy(); peer = null; }
+    if (ws) { ws._fim = true; try { ws.close(); } catch {} }
+    for (const k in viaServidor) delete viaServidor[k];
+  }, 150);
+}
+
+// ---------- plano B: retransmissor ----------
+// Se a rede bloqueia a conexão direta (empresa, faculdade), os dados passam pelo
+// nosso Worker na Cloudflare (porta 443, como qualquer site). Ele só repassa, não guarda nada.
+const SERVIDOR = 'wss://ponte.pontejv.workers.dev/sala/';
+const tEnc = new TextEncoder(), tDec = new TextDecoder();
+let wsSala = null;       // conexão com o retransmissor (o anfitrião usa uma só para todos)
+let peerFalhou = false;  // anfitrião: o caminho direto (PeerJS) caiu e só sobrou o retransmissor
+const viaServidor = {};  // anfitrião: id do convidado -> conexão
+
+// [1 byte tam. do id][id][4 bytes tam. do json][json][bytes do pedaço de arquivo]
+function empacotar(para, msg) {
+  const bin = msg.data instanceof ArrayBuffer ? new Uint8Array(msg.data) : null;
+  const id = tEnc.encode(para || '');
+  const js = tEnc.encode(JSON.stringify(bin ? { ...msg, data: undefined, _bin: 1 } : msg));
+  const out = new Uint8Array(5 + id.length + js.length + (bin ? bin.length : 0));
+  out[0] = id.length; out.set(id, 1);
+  new DataView(out.buffer).setUint32(1 + id.length, js.length);
+  out.set(js, 5 + id.length);
+  if (bin) out.set(bin, 5 + id.length + js.length);
+  return out;
+}
+function desempacotar(buf) {
+  const u = new Uint8Array(buf), n = u[0];
+  const len = new DataView(buf).getUint32(1 + n);
+  const m = JSON.parse(tDec.decode(u.subarray(5 + n, 5 + n + len)));
+  if (m._bin) { m.data = buf.slice(5 + n + len); delete m._bin; }
+  return { de: tDec.decode(u.subarray(1, 1 + n)), m };
+}
+
+// Imita a conexão do PeerJS (on/send/close/open): o resto da Ponte nem percebe a diferença
+class ConexaoServidor {
+  constructor(ws, para, nome) { this.ws = ws; this.para = para; this.metadata = { nome }; this.open = false; this.viaServidor = true; this.h = {}; }
+  on(ev, fn) { (this.h[ev] = this.h[ev] || []).push(fn); }
+  emit(ev, x) { for (const f of this.h[ev] || []) f(x); }
+  get dataChannel() { return { bufferedAmount: this.ws.bufferedAmount }; }
+  send(msg) { if (this.ws.readyState === 1) this.ws.send(empacotar(this.para, msg)); }
+  abrir() { this.open = true; this.emit('open'); }
+  caiu() { if (this.fechada) return; this.fechada = true; this.open = false; this.emit('close'); }
+  close() {
+    if (this.para) { try { this.ws.send(JSON.stringify({ t: 'expulsar', id: this.para })); } catch {} delete viaServidor[this.para]; }
+    else { this.ws._fim = true; try { this.ws.close(); } catch {} }
+    this.caiu();
+  }
+}
+
+function abrirServidor(cod, papel) {
+  const ws = new WebSocket(SERVIDOR + cod + '?papel=' + papel + '&nome=' + encodeURIComponent(MEU_NOME));
+  ws.binaryType = 'arraybuffer';
+  ws._ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
+  ws.addEventListener('open', () => { ws._abriu = true; });
+  ws.addEventListener('close', () => clearInterval(ws._ping));
+  return ws;
+}
+
+function fecharServidor() {
+  if (wsSala) { const ws = wsSala; wsSala = null; ws._fim = true; try { ws.close(); } catch {} }
+  for (const k in viaServidor) delete viaServidor[k];
+}
+
+// Anfitrião: espera também pelo retransmissor, para quem não conseguir chegar direto
+function servidorAnfitriao(cod, aoOcupado) {
+  const ws = abrirServidor(cod, 'host'); wsSala = ws;
+  ws.onopen = () => { if (!conns.length) setStatus('Esperando o outro aparelho…'); };
+  ws.onmessage = (e) => {
+    if (typeof e.data === 'string') {
+      if (e.data === 'pong') return;
+      const m = JSON.parse(e.data);
+      if (m.t === 'ocupado') { ws._fim = true; aoOcupado(); }
+      else if (m.t === 'entrou') { const c = new ConexaoServidor(ws, m.id, m.nome); viaServidor[m.id] = c; ligarConexao(c); c.abrir(); }
+      else if (m.t === 'saiu') { const c = viaServidor[m.id]; delete viaServidor[m.id]; if (c) c.caiu(); }
+      return;
+    }
+    const { de, m } = desempacotar(e.data); const c = viaServidor[de]; if (c) c.emit('data', m);
+  };
+  ws.onclose = () => {
+    for (const id in viaServidor) { viaServidor[id].caiu(); delete viaServidor[id]; }
+    if (ws._fim || wsSala !== ws) return;
+    // só desiste se o caminho direto também já tiver falhado
+    if (!ws._abriu && peerFalhou && !conns.length) return voltarInicio('Sem conexão com a internet. Tente de novo.');
+    // caiu sem querer (celular dormiu, rede oscilou): volta a esperar pelo retransmissor
+    setTimeout(() => { if (wsSala === ws && souHost) servidorAnfitriao(cod, aoOcupado); }, 2000);
+  };
+}
+
+// Convidado: entra pelo retransmissor quando a conexão direta não abriu
+function servidorConvidado(cod) {
+  setStatus('Conectando pelo servidor…');
+  const ws = abrirServidor(cod, 'guest'); wsSala = ws;
+  const c = new ConexaoServidor(ws, '', 'Outro aparelho');
+  let entrou = false;
+  ligarConexao(c);
+  ws.onmessage = (e) => {
+    if (typeof e.data === 'string') {
+      if (e.data === 'pong') return;
+      const m = JSON.parse(e.data);
+      if (m.t === 'ok') { entrou = true; c.abrir(); }
+      else if (m.t === 'sem-host') { ws._fim = true; voltarInicio('Sala não encontrada. Confira o código (e se a sala ainda está aberta no outro aparelho).'); }
+      return;
+    }
+    c.emit('data', desempacotar(e.data).m);
+  };
+  ws.onclose = () => {
+    if (!ws._fim && wsSala === ws && !entrou) return voltarInicio('Não consegui conectar. Confira a internet e tente de novo.');
+    c.caiu();
+  };
 }
 
 // ---------- conexão ----------
@@ -324,7 +451,7 @@ function conectado() {
 
 function atualizarStatusConectado() {
   const abertas = conns.filter((c) => c.open);
-  if (abertas.length) setStatus('Conectado com ' + abertas.map((c) => c._nome).join(', ') + ' · ' + codigo, 'on');
+  if (abertas.length) setStatus('Conectado com ' + abertas.map((c) => c._nome).join(', ') + ' · ' + codigo + (abertas.some((c) => c.viaServidor) ? ' · via servidor' : ''), 'on');
   else if (souHost) { setStatus('O outro aparelho saiu. Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
   else setStatus('Desconectado da sala', 'off');
 }
