@@ -103,6 +103,16 @@
   .pedido { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid var(--line); animation:entra .2s ease-out; }
   .pedido .nm { font-weight:500; }
   .pedido button { height:40px; padding:0 14px; font-size:.9rem; }
+  .salvas { list-style:none; margin:0; padding:0; }
+  .salvas li { display:flex; align-items:center; }
+  .salvas li + li { border-top:1px solid var(--line); }
+  .pop .salvas button { height:44px; width:auto; border:0; text-align:left; }
+  .salvas .nm { flex:1; min-width:0; padding:0 4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .salvas .nm:hover { background:none; color:var(--acc2); }
+  .salvas .tira { color:var(--sub); padding:0 4px 0 12px; font-size:1.1rem; }
+  .salvas .tira:hover { background:none; color:var(--ink); }
+  #popSalvas { padding:4px 12px; }
+  .formsalvar { margin-top:16px; }
   @keyframes entra { from { opacity:0; transform:translateY(-4px); } }
   .drop main { outline:1px dashed var(--acc); outline-offset:-10px; }
 </style>
@@ -114,6 +124,10 @@
     <div class="cabeca">
       <div class="marca">Ponte</div>
       <div class="direita">
+      <div class="instalar hidden" id="caixaSalvas">
+        <button class="min" id="btSalvas">Salvas</button>
+        <div class="pop hidden" id="popSalvas"><ul class="salvas" id="listaSalvas"></ul></div>
+      </div>
       <button class="min hidden" id="btAtualizar" title="Buscar a versão mais nova">Atualizar</button>
       <div class="instalar hidden" id="instalar">
         <button class="logo" id="btLogo" aria-label="Baixar o app" title="Baixar o app"><img src="icone.svg" alt=""></button>
@@ -124,6 +138,7 @@
       </div>
       </div>
     </div>
+    <ul class="pedidos" id="chamados"></ul>
     <div class="centro">
       <button class="pri big" id="btGerar">Gerar código</button>
       <div class="espaco"></div>
@@ -141,7 +156,14 @@
         <div class="marca">Ponte</div>
         <div class="status"><span class="dot" id="dot"></span><span id="txtStatus">Conectando…</span></div>
       </div>
-      <button class="min" id="btFechar">Fechar sala</button>
+      <div class="direita">
+        <button class="min hidden" id="btSalvar">Salvar conexão</button>
+        <button class="min" id="btFechar">Fechar sala</button>
+      </div>
+    </div>
+    <div class="row formsalvar hidden" id="formSalvar">
+      <input type="text" id="inNomePar" placeholder="Nome da conexão" maxlength="40" autocomplete="off">
+      <button class="pri" id="btConfirmarSalvar">Salvar</button>
     </div>
 
     <div class="espera" id="caixaEspera">
@@ -172,7 +194,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 13;
+const VERSAO = 14;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -241,6 +263,7 @@ function atividade() { ultimaAtividade = Date.now(); if (Date.now() - ultimoSalv
 function ativarSala() {
   if (salaAtiva) return;
   salaAtiva = true; atividade(); salvarSala();
+  if (salaPar && souHost) iniciarChamado(); // sala aberta a partir de uma conexão salva: chama o outro aparelho
   // avisa outras abas que esta sala já está aberta aqui (não restauram em dobro)
   if (navigator.locks && !soltarTrava) navigator.locks.request('ponte-sala', () => new Promise((r) => { soltarTrava = r; }));
 }
@@ -261,7 +284,28 @@ document.addEventListener('visibilitychange', () => {
   manterTelaAcesa();
   if (souHost) reabrirAnfitriao(0);
   else if (!conns.some((c) => c.open)) agendarReconexao(0);
+  else conferirConexoes(1500); // a tela voltou: a conexão ainda está viva? Se não, reconecta já
 });
+
+// ---------- sinal de vida ----------
+// Os aparelhos trocam um "ping" a cada 3 s. Conexão que parou de responder é trocada por uma nova
+// na hora, em vez de esperar o navegador perceber sozinho (o que pode levar dezenas de segundos).
+function conferirConexoes(prazo) {
+  const desde = Date.now();
+  for (const c of conns) if (c.open && c._temPong) { try { c.send({ t: 'ping' }); } catch {} }
+  setTimeout(() => {
+    for (const c of conns.slice()) if (c.open && c._temPong && (c._visto || 0) < desde) derrubarConexao(c);
+  }, prazo);
+}
+function derrubarConexao(c) { console.warn('conexão sem resposta, refazendo'); try { c.close(); } catch {} }
+setInterval(() => {
+  if (!salaAtiva || document.visibilityState !== 'visible') return;
+  for (const c of conns.slice()) {
+    if (!c.open) continue;
+    if (c._temPong && Date.now() - (c._visto || 0) > 9000) { derrubarConexao(c); continue; }
+    try { c.send({ t: 'ping' }); } catch {}
+  }
+}, 3000);
 
 // Desmonta peer e retransmissor sem mexer na tela nem nos itens
 function limparTransporte() {
@@ -272,12 +316,14 @@ function limparTransporte() {
 }
 
 // ---------- anfitrião ----------
-function criarSala() {
+function criarSala(par) {
   limparTransporte(); desativarSala();
-  souHost = true; codigo = gerarCodigo(); chaveSala = uid() + uid(); peerFalhou = false;
+  souHost = true; codigo = gerarCodigo(); peerFalhou = false;
+  // sala de conexão salva: usa a chave do par, então o outro aparelho entra sem precisar aceitar
+  salaPar = par || null; chaveSala = par ? par.chave : uid() + uid();
   entrarNaTelaDaSala();
   $('txtCodigo').textContent = codigo;
-  setStatus('Preparando a sala…');
+  setStatus(par ? 'Chamando ' + par.nome + '…' : 'Preparando a sala…');
   conectarAnfitriao(0);
 }
 
@@ -285,7 +331,7 @@ function conectarAnfitriao(tentativa) {
   let meu;
   try { meu = peer = novoPeer(PREFIXO + codigo); } catch (e) { if (!salaAtiva) voltarInicio(e.message); else reabrirAnfitriao(5000); return; }
   if (!wsSala) servidorAnfitriao(codigo);
-  meu.on('open', () => { peerFalhou = false; ativarSala(); if (!conns.some((c) => c.open)) setStatus('Esperando o outro aparelho…'); });
+  meu.on('open', () => { peerFalhou = false; ativarSala(); if (!conns.some((c) => c.open)) setStatus(textoEspera()); });
   meu.on('connection', (c) => ligarConexao(c));
   meu.on('error', (e) => {
     if (peer !== meu) return;
@@ -326,14 +372,15 @@ function reabrirAnfitriao(ms) {
 }
 
 // ---------- convidado ----------
-function entrarSala(cod) {
+function entrarSala(cod, par) {
   cod = (cod || '').replace(/\D/g, '');
   if (cod.length !== DIGITOS) { $('errInicio').textContent = 'O código tem ' + DIGITOS + ' números.'; return; }
   limparTransporte(); desativarSala();
   souHost = false; codigo = cod; meuId = uid();
+  salaPar = par || null; if (par) chaveSala = par.chave;
   entrarNaTelaDaSala();
   $('caixaEspera').classList.add('hidden');
-  setStatus('Procurando a sala ' + cod + '…');
+  setStatus(par ? 'Conectando com ' + par.nome + '…' : 'Procurando a sala ' + cod + '…');
   conectarConvidado(cod);
 }
 
@@ -341,7 +388,7 @@ function entrarSala(cod) {
 function falhaConvidado(msg) {
   if (!salaAtiva) return voltarInicio(msg);
   limparTransporte();
-  agendarReconexao(4000);
+  agendarReconexao(2000);
 }
 function agendarReconexao(ms) {
   if (!salaAtiva || souHost) return;
@@ -410,6 +457,7 @@ function fecharSala(msg) {
 
 function voltarInicio(msg) {
   desativarSala();
+  pararChamado(); salaPar = null; $('formSalvar').classList.add('hidden');
   clearTimeout(tReabrir);
   if (travaTela) { travaTela.release().catch(() => {}); travaTela = null; }
   $('pedidos').innerHTML = '';
@@ -495,7 +543,7 @@ function servidorAnfitriao(cod) {
   const ws = abrirServidor(cod, 'host'); wsSala = ws;
   ws.onopen = () => {
     if (peerFalhou) ativarSala(); // caminho direto bloqueado: a sala fica de pé só pelo retransmissor
-    if (!conns.some((c) => c.open)) setStatus('Esperando o outro aparelho…');
+    if (!conns.some((c) => c.open)) setStatus(textoEspera());
   };
   ws.onmessage = (e) => {
     if (typeof e.data === 'string') {
@@ -560,7 +608,7 @@ function ligarConexao(c) {
     if ($('vSala').classList.contains('hidden') || !eraMinha) return;
     if (!conns.some((x) => x.open)) {
       interromperTransferencias();
-      if (!souHost && salaAtiva) return agendarReconexao(1500);
+      if (!souHost && salaAtiva) return agendarReconexao(200);
     }
     atualizarStatusConectado();
   });
@@ -574,7 +622,7 @@ function aceitar(c) {
   conns = conns.filter((o) => !velhas.includes(o)).concat(c);
   for (const o of velhas) try { o.close(); } catch {}
   c.send({ t: 'aceito', nome: MEU_NOME, chave: chaveSala });
-  saiuDeVez = false; atividade();
+  saiuDeVez = false; atividade(); pararChamado();
   conectado();
 }
 
@@ -613,8 +661,11 @@ function conectado() {
 
 function atualizarStatusConectado() {
   const abertas = conns.filter((c) => c.open);
+  // "Salvar conexão" só aparece com exatamente dois aparelhos e se essa sala ainda não é de uma conexão salva
+  $('btSalvar').classList.toggle('hidden', abertas.length !== 1 || !!salaPar);
+  if (abertas.length !== 1) $('formSalvar').classList.add('hidden');
   if (abertas.length) setStatus('Conectado com ' + [...new Set(abertas.map((c) => c._nome))].join(', ') + ' · ' + codigo + (abertas.some((c) => c.viaServidor) ? ' · via servidor' : ''), 'on');
-  else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigo : 'Esperando o outro aparelho… Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
+  else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigo : tChamado ? textoEspera() : 'Esperando o outro aparelho… Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
   else setStatus(salaAtiva ? 'Reconectando…' : 'Desconectado da sala', 'off');
 }
 
@@ -679,9 +730,150 @@ async function limparMinhaPasta() {
   } catch (e) { console.warn(e); }
 })();
 
+// ---------- conexões salvas ----------
+// Salva só "quem é o outro aparelho" (nada do que foi enviado). Cada aparelho tem uma caixa de chamados
+// no retransmissor: tocar numa conexão salva abre uma sala e chama o outro aparelho, que só toca em Entrar.
+const APARELHO = localStorage.getItem('ponte-aparelho') || (() => { const v = (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 32); localStorage.setItem('ponte-aparelho', v); return v; })();
+const SEGREDO_AP = localStorage.getItem('ponte-aparelho-chave') || (() => { const v = uid() + uid(); localStorage.setItem('ponte-aparelho-chave', v); return v; })();
+let pares = (() => { try { return JSON.parse(localStorage.getItem('ponte-pares') || '[]'); } catch { return []; } })();
+let salaPar = null;       // conexão salva desta sala (se veio de uma)
+let parPendente = null;   // salvando: esperando o outro aparelho confirmar
+let tChamado = null, wsCaixa = null;
+const ignorados = {};     // par -> até quando ignorar chamados ("Agora não")
+
+function textoEspera() { return salaPar && tChamado ? 'Chamando ' + salaPar.nome + '…' : 'Esperando o outro aparelho…'; }
+
+function gravarPares() { localStorage.setItem('ponte-pares', JSON.stringify(pares)); renderSalvas(); ligarCaixa(); }
+
+function renderSalvas() {
+  $('caixaSalvas').classList.toggle('hidden', !pares.length);
+  const ul = $('listaSalvas'); ul.innerHTML = '';
+  for (const p of pares) {
+    const li = document.createElement('li');
+    li.innerHTML = '<button class="nm"></button><button class="tira" title="Apagar" aria-label="Apagar">×</button>';
+    const [nm, tira] = li.querySelectorAll('button');
+    nm.textContent = p.nome;
+    nm.onclick = () => { $('popSalvas').classList.add('hidden'); criarSala(p); };
+    tira.onclick = (e) => {
+      e.stopPropagation();
+      if (!confirm('Apagar a conexão "' + p.nome + '"?')) return;
+      pares = pares.filter((x) => x !== p); gravarPares();
+    };
+    ul.appendChild(li);
+  }
+  if (!pares.length) $('popSalvas').classList.add('hidden');
+}
+$('btSalvas').onclick = (e) => { e.stopPropagation(); $('popSalvas').classList.toggle('hidden'); $('pop').classList.add('hidden'); };
+$('popSalvas').onclick = (e) => e.stopPropagation();
+document.addEventListener('click', () => $('popSalvas').classList.add('hidden'));
+
+// Na sala: salvar a conexão com o outro aparelho
+$('btSalvar').onclick = () => {
+  const outro = conns.find((c) => c.open);
+  $('inNomePar').value = (MEU_NOME + '-' + ((outro && outro._nome) || 'outro')).toLowerCase();
+  $('formSalvar').classList.remove('hidden'); $('inNomePar').focus(); $('inNomePar').select();
+};
+$('inNomePar').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btConfirmarSalvar').click(); });
+$('btConfirmarSalvar').onclick = () => {
+  const c = conns.find((x) => x.open); const nome = $('inNomePar').value.trim().slice(0, 40);
+  if (!c || !nome) return;
+  parPendente = { id: uid(), nome, chave: uid() + uid() };
+  c.send({ t: 'par', par: parPendente, de: APARELHO });
+  $('btConfirmarSalvar').textContent = 'Salvando…';
+};
+function guardarPar(p) {
+  pares = pares.filter((x) => x.outro !== p.outro && x.id !== p.id); // um par por aparelho
+  pares.unshift(p); gravarPares();
+  salaPar = p;
+  $('formSalvar').classList.add('hidden'); $('btConfirmarSalvar').textContent = 'Salvar';
+  atualizarStatusConectado();
+  setStatus('Conexão salva: ' + p.nome, 'on'); setTimeout(atualizarStatusConectado, 2500);
+}
+function parRecebido(c, m) {
+  if (!m.par || !m.de) return;
+  guardarPar({ id: m.par.id, nome: String(m.par.nome).slice(0, 40), chave: m.par.chave, outro: m.de });
+  c.send({ t: 'par-ok', id: m.par.id, de: APARELHO });
+}
+function parConfirmado(m) {
+  if (!parPendente || parPendente.id !== m.id || !m.de) return;
+  const p = { ...parPendente, outro: m.de }; parPendente = null;
+  guardarPar(p);
+}
+
+// Caixa de chamados deste aparelho (só fica ligada se houver conexão salva)
+function ligarCaixa() {
+  if (!pares.length) { if (wsCaixa) { wsCaixa._fim = true; try { wsCaixa.close(); } catch {} wsCaixa = null; } return; }
+  if (wsCaixa && wsCaixa.readyState <= 1) return;
+  const ws = wsCaixa = new WebSocket(SERVIDOR + 'ap-' + APARELHO + '?' + new URLSearchParams({ papel: 'host', chave: SEGREDO_AP }));
+  ws._ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
+  ws.onopen = () => { ws._abriu = true; };
+  ws.onmessage = (e) => {
+    if (typeof e.data !== 'string' || e.data === 'pong') return;
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.t !== 'entrou') return;
+    try { ws.send(JSON.stringify({ t: 'expulsar', id: m.id })); } catch {} // chamado entregue
+    let x; try { x = JSON.parse(m.extra); } catch { return; }
+    const p = pares.find((q) => q.id === x.par && q.chave === x.chave);
+    if (p && /^\d{4}$/.test(x.codigo)) chamadoRecebido(p, x);
+  };
+  ws.onclose = (e) => {
+    clearInterval(ws._ping);
+    if (ws._fim || wsCaixa !== ws) return;
+    wsCaixa = null;
+    if (e.code === 4005) return; // outra aba deste aparelho assumiu a caixa; volta quando esta aba aparecer
+    setTimeout(ligarCaixa, ws._abriu ? 2000 : 10000);
+  };
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ligarCaixa(); });
+
+// Quem chama: a cada 3 s avisa a caixa do outro aparelho até ele entrar
+function iniciarChamado() {
+  pararChamado();
+  const p = salaPar;
+  const chamar = () => {
+    if (salaPar !== p || !salaAtiva || conns.some((c) => c.open)) return pararChamado();
+    const extra = JSON.stringify({ par: p.id, chave: p.chave, codigo, de: APARELHO, nome: MEU_NOME });
+    const ws = new WebSocket(SERVIDOR + 'ap-' + p.outro + '?' + new URLSearchParams({ papel: 'guest', nome: MEU_NOME, extra }));
+    ws.onmessage = (e) => { if (e.data === '{"t":"sem-host"}' && !conns.length) setStatus('Chamando ' + p.nome + '… (abra a Ponte no outro aparelho)'); };
+    setTimeout(() => { try { ws.close(); } catch {} }, 4000);
+  };
+  tChamado = setInterval(chamar, 3000); chamar();
+  setStatus(textoEspera());
+}
+function pararChamado() { if (tChamado) { clearInterval(tChamado); tChamado = null; } }
+
+// Quem recebe: aviso no início com "Entrar"
+function chamadoRecebido(p, x) {
+  // os dois tocaram na conexão ao mesmo tempo: um entra na sala do outro (decide pelo id do aparelho)
+  if (!$('vSala').classList.contains('hidden')) {
+    if (salaPar && salaPar.id === p.id && souHost && !conns.some((c) => c.open) && APARELHO > x.de) { voltarInicio(''); setTimeout(() => entrarSala(x.codigo, p), 200); }
+    return;
+  }
+  if ((ignorados[p.id] || 0) > Date.now()) return;
+  let li = $('chamado-' + p.id);
+  if (!li) {
+    li = document.createElement('li'); li.className = 'pedido'; li.id = 'chamado-' + p.id;
+    li.innerHTML = '<span class="nm"></span><div class="row"><button class="pri">Entrar</button><button>Agora não</button></div>';
+    const [ok, nao] = li.querySelectorAll('button');
+    ok.onclick = () => { li.remove(); entrarSala(li._codigo, p); };
+    nao.onclick = () => { li.remove(); ignorados[p.id] = Date.now() + 60000; };
+    $('chamados').appendChild(li);
+    if (navigator.vibrate) navigator.vibrate([60, 80, 60]);
+  }
+  li.querySelector('.nm').textContent = x.nome + ' está chamando · ' + p.nome;
+  li._codigo = x.codigo;
+  clearTimeout(li._some); li._some = setTimeout(() => li.remove(), 8000); // o outro desistiu
+}
+
+renderSalvas();
+ligarCaixa();
+
 // ---------- receber ----------
 function receber(c, m) {
   if (!m || !m.t) return;
+  c._visto = Date.now();
+  if (m.t === 'ping') { try { c.send({ t: 'pong' }); } catch {} return; }
+  if (m.t === 'pong') { c._temPong = true; return; }
   if (!souHost && !c._aceito) {
     if (m.t === 'aceito') {
       clearTimeout(tReconectar); tReconectar = null;
@@ -695,6 +887,8 @@ function receber(c, m) {
     return;
   }
   if (souHost && !c._aceito) return; // ignora quem ainda não foi aceito
+  if (m.t === 'par') return parRecebido(c, m);
+  if (m.t === 'par-ok') return parConfirmado(m);
   if (souHost && m.t !== 'hello' && m.t !== 'bye' && m.t !== 'ack') enviarPara(m, c); // host repassa p/ outros (sala com 3+)
   if (m.t === 'text' || m.t === 'file-start' || m.t === 'chunk' || m.t === 'file-end') atividade();
   switch (m.t) {

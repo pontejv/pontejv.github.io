@@ -14,7 +14,8 @@ const dec = new TextDecoder();
 
 export default {
   async fetch(req, env) {
-    const m = new URL(req.url).pathname.match(/^\/sala\/(\d{4})$/);
+    // /sala/1234 = sala por código · /sala/ap-xxxx = "caixa de chamados" de um aparelho (conexões salvas)
+    const m = new URL(req.url).pathname.match(/^\/sala\/(\d{4}|ap-[a-z0-9]{12,48})$/);
     if (!m || req.headers.get('Upgrade') !== 'websocket') return new Response('Ponte', { status: 404 });
     if (!ORIGENS.includes(req.headers.get('Origin') || '')) return new Response('proibido', { status: 403 });
     return env.SALAS.get(env.SALAS.idFromName(m[1])).fetch(req);
@@ -61,10 +62,11 @@ export class Sala extends DurableObject {
       const id = crypto.randomUUID().slice(0, 8);
       const nome = (url.searchParams.get('nome') || 'Outro aparelho').slice(0, 40);
       const uid = (url.searchParams.get('uid') || '').slice(0, 40);
+      const extra = (url.searchParams.get('extra') || '').slice(0, 1000); // chamado de conexão salva
       this.ctx.acceptWebSocket(srv, ['g', 'g:' + id]);
       srv.serializeAttachment({ id });
       srv.send(JSON.stringify({ t: 'ok' }));
-      host.send(JSON.stringify({ t: 'entrou', id, nome, chave, uid }));
+      host.send(JSON.stringify({ t: 'entrou', id, nome, chave, uid, extra }));
     }
     return new Response(null, { status: 101, webSocket: cli });
   }
