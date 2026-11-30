@@ -8,7 +8,7 @@
 //   anfitrião -> aqui: id = destinatário   | aqui -> convidado: id vazio
 import { DurableObject } from 'cloudflare:workers';
 
-const ORIGENS = ['https://pontejv.github.io', 'http://localhost:5173', 'http://127.0.0.1:5173'];
+const ORIGENS = ['https://pontejv.github.io', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174'];
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -28,7 +28,7 @@ export class Sala extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  anfitriao() { return this.ctx.getWebSockets('host')[0]; }
+  anfitriao() { return this.ctx.getWebSockets('host').find((w) => w.readyState === 1); }
 
   recusar(motivo) {
     const [cli, srv] = Object.values(new WebSocketPair());
@@ -41,20 +41,30 @@ export class Sala extends DurableObject {
   async fetch(req) {
     const url = new URL(req.url);
     const papel = url.searchParams.get('papel');
+    const chave = (url.searchParams.get('chave') || '').slice(0, 64);
     const host = this.anfitriao();
-    if (papel === 'host' && host) return this.recusar('ocupado');
+    // o mesmo anfitrião voltando (tela apagou, app reabriu): mesma chave → troca a conexão velha pela nova
+    const volta = papel === 'host' && host && chave && (host.deserializeAttachment() || {}).chave === chave;
+    if (papel === 'host' && host && !volta) return this.recusar('ocupado');
     if (papel !== 'host' && !host) return this.recusar('sem-host');
 
     const [cli, srv] = Object.values(new WebSocketPair());
     if (papel === 'host') {
       this.ctx.acceptWebSocket(srv, ['host']);
+      srv.serializeAttachment({ chave });
+      if (volta) {
+        // os convidados se reconectam sozinhos com a chave e entram sem pedir de novo
+        try { host.close(4005, 'substituido'); } catch {}
+        for (const g of this.ctx.getWebSockets('g')) try { g.close(4006, 'host-voltou'); } catch {}
+      }
     } else {
       const id = crypto.randomUUID().slice(0, 8);
       const nome = (url.searchParams.get('nome') || 'Outro aparelho').slice(0, 40);
+      const uid = (url.searchParams.get('uid') || '').slice(0, 40);
       this.ctx.acceptWebSocket(srv, ['g', 'g:' + id]);
       srv.serializeAttachment({ id });
       srv.send(JSON.stringify({ t: 'ok' }));
-      host.send(JSON.stringify({ t: 'entrou', id, nome }));
+      host.send(JSON.stringify({ t: 'entrou', id, nome, chave, uid }));
     }
     return new Response(null, { status: 101, webSocket: cli });
   }
@@ -87,6 +97,7 @@ export class Sala extends DurableObject {
   webSocketClose(ws) {
     const tags = this.ctx.getTags(ws);
     if (tags.includes('host')) {
+      if (this.anfitriao()) { try { ws.close(); } catch {} return; } // foi trocado por uma conexão nova
       for (const g of this.ctx.getWebSockets('g')) try { g.close(4002, 'host-saiu'); } catch {}
     } else if (tags.includes('g')) {
       const host = this.anfitriao(); const a = ws.deserializeAttachment();

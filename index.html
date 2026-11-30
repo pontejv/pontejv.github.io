@@ -25,11 +25,12 @@
 
   .marca { font-size:.95rem; font-weight:600; letter-spacing:-.01em; }
   .cabeca { display:flex; justify-content:space-between; align-items:center; }
+  .direita { display:flex; align-items:center; gap:16px; }
   .instalar { position:relative; }
-  button.logo { width:26px; height:26px; padding:0; border:0; border-radius:50%; overflow:hidden; display:block; opacity:.85; transition:opacity .12s, transform .12s; }
+  button.logo { width:34px; height:34px; padding:0; border:0; border-radius:50%; overflow:hidden; display:block; opacity:.85; transition:opacity .12s, transform .12s; }
   button.logo:hover { opacity:1; transform:scale(1.06); border:0; }
   button.logo img { width:100%; height:100%; display:block; }
-  .pop { position:absolute; right:0; top:36px; z-index:5; width:230px; padding:12px; background:var(--soft); border:1px solid var(--line); }
+  .pop { position:absolute; right:0; top:44px; z-index:5; width:230px; padding:12px; background:var(--soft); border:1px solid var(--line); }
   .pop button { width:100%; height:42px; }
   .dica { font-size:.82rem; line-height:1.45; color:var(--sub); margin-top:10px; }
   .dica b { color:var(--ink); font-weight:500; }
@@ -112,12 +113,15 @@
   <section id="vInicio">
     <div class="cabeca">
       <div class="marca">Ponte</div>
+      <div class="direita">
+      <button class="min hidden" id="btAtualizar" title="Buscar a versão mais nova">Atualizar</button>
       <div class="instalar hidden" id="instalar">
         <button class="logo" id="btLogo" aria-label="Baixar o app" title="Baixar o app"><img src="icone.svg" alt=""></button>
         <div class="pop hidden" id="pop">
           <button class="pri" id="btInstalar">Baixar app</button>
           <div class="dica hidden" id="dica"></div>
         </div>
+      </div>
       </div>
     </div>
     <div class="centro">
@@ -168,7 +172,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 12;
+const VERSAO = 13;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -217,36 +221,143 @@ function entrarNaTelaDaSala() {
   mostrar('vSala');
 }
 
-function criarSala(tentativa = 0) {
+// ---------- sala que não cai ----------
+// Depois de entrar, a sala só fecha no botão "Fechar sala" ou com 20 min sem mandar/receber nada.
+// Se a tela apagar, o app for fechado ou a internet oscilar, a Ponte volta sozinha pra mesma sala:
+// quem já foi aceito recebe uma "chave" da sala e volta sem precisar ser aceito de novo.
+const INATIVIDADE = 20 * 60 * 1000;
+let salaAtiva = false;    // a sala está "de pé" (sobrevive a quedas)
+let chaveSala = '';       // segredo da sala, só quem foi aceito conhece
+let meuId = uid();        // identifica este aparelho na sala (para trocar a conexão velha pela nova)
+let ultimaAtividade = 0, ultimoSalvo = 0, tReconectar = null, soltarTrava = null;
+let saiuDeVez = false;    // anfitrião: o convidado apertou "Fechar sala" (não vai voltar)
+
+function salvarSala() {
+  if (!salaAtiva) return;
+  ultimoSalvo = Date.now();
+  localStorage.setItem('ponte-sala', JSON.stringify({ codigo, souHost, chave: chaveSala, id: meuId, ultima: ultimaAtividade }));
+}
+function atividade() { ultimaAtividade = Date.now(); if (Date.now() - ultimoSalvo > 10000) salvarSala(); }
+function ativarSala() {
+  if (salaAtiva) return;
+  salaAtiva = true; atividade(); salvarSala();
+  // avisa outras abas que esta sala já está aberta aqui (não restauram em dobro)
+  if (navigator.locks && !soltarTrava) navigator.locks.request('ponte-sala', () => new Promise((r) => { soltarTrava = r; }));
+}
+function desativarSala() {
+  salaAtiva = false; chaveSala = '';
+  clearTimeout(tReconectar); tReconectar = null;
+  localStorage.removeItem('ponte-sala');
+  if (soltarTrava) { soltarTrava(); soltarTrava = null; }
+}
+function verificarInatividade() {
+  if (salaAtiva && Date.now() - ultimaAtividade > INATIVIDADE) fecharSala('A sala fechou depois de 20 minutos sem uso.');
+}
+setInterval(verificarInatividade, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !salaAtiva) return;
+  verificarInatividade();
+  if (!salaAtiva) return;
+  manterTelaAcesa();
+  if (souHost) reabrirAnfitriao(0);
+  else if (!conns.some((c) => c.open)) agendarReconexao(0);
+});
+
+// Desmonta peer e retransmissor sem mexer na tela nem nos itens
+function limparTransporte() {
+  for (const c of conns) try { c.close(); } catch {}
+  conns = [];
   if (peer) { peer.removeAllListeners(); peer.destroy(); peer = null; }
-  fecharServidor(); peerFalhou = false;
-  souHost = true; codigo = gerarCodigo();
+  fecharServidor();
+}
+
+// ---------- anfitrião ----------
+function criarSala() {
+  limparTransporte(); desativarSala();
+  souHost = true; codigo = gerarCodigo(); chaveSala = uid() + uid(); peerFalhou = false;
   entrarNaTelaDaSala();
   $('txtCodigo').textContent = codigo;
   setStatus('Preparando a sala…');
-  // código já em uso (no PeerJS ou no retransmissor): sorteia outro
-  let trocou = false;
-  const outroCodigo = () => { if (trocou || tentativa >= 8) return; trocou = true; criarSala(tentativa + 1); };
-  try { peer = novoPeer(PREFIXO + codigo); } catch (e) { voltarInicio(e.message); return; }
-  servidorAnfitriao(codigo, outroCodigo);
-  peer.on('open', () => { if (!conns.length) setStatus('Esperando o outro aparelho…'); });
-  peer.on('connection', (c) => ligarConexao(c));
-  peer.on('error', (e) => {
-    if (e.type === 'unavailable-id') return outroCodigo();
-    erroPeer(e);
-  });
-  peer.on('disconnected', () => { if (peer && !peer.destroyed) peer.reconnect(); });
+  conectarAnfitriao(0);
 }
 
+function conectarAnfitriao(tentativa) {
+  let meu;
+  try { meu = peer = novoPeer(PREFIXO + codigo); } catch (e) { if (!salaAtiva) voltarInicio(e.message); else reabrirAnfitriao(5000); return; }
+  if (!wsSala) servidorAnfitriao(codigo);
+  meu.on('open', () => { peerFalhou = false; ativarSala(); if (!conns.some((c) => c.open)) setStatus('Esperando o outro aparelho…'); });
+  meu.on('connection', (c) => ligarConexao(c));
+  meu.on('error', (e) => {
+    if (peer !== meu) return;
+    console.warn(e);
+    if (e.type === 'unavailable-id') {
+      // sala nova: o código já é de outra pessoa → sorteia outro
+      if (!salaAtiva) { if (tentativa < 8) trocarCodigo(tentativa + 1); return; }
+      // sala que voltou: o código antigo ainda não foi liberado → tenta de novo daqui a pouco
+      return reabrirAnfitriao(5000);
+    }
+    peerFalhou = true;
+    if (!salaAtiva) {
+      if (wsSala && wsSala.readyState <= 1) return; // segue pelo retransmissor
+      return voltarInicio('Sem conexão com a internet. Tente de novo.');
+    }
+    reabrirAnfitriao(5000);
+  });
+  meu.on('disconnected', () => { if (peer === meu && !meu.destroyed) setTimeout(() => { if (peer === meu && !meu.destroyed && meu.disconnected) meu.reconnect(); }, 1000); });
+}
+
+function trocarCodigo(tentativa) {
+  if (peer) { peer.removeAllListeners(); peer.destroy(); peer = null; }
+  fecharServidor();
+  codigo = gerarCodigo(); $('txtCodigo').textContent = codigo;
+  conectarAnfitriao(tentativa);
+}
+
+// Garante que o anfitrião continua achável: refaz o que tiver caído (sem derrubar conexões que ainda estão vivas)
+let tReabrir = null;
+function reabrirAnfitriao(ms) {
+  clearTimeout(tReabrir);
+  tReabrir = setTimeout(() => {
+    if (!salaAtiva || !souHost) return;
+    if (!peer || peer.destroyed) { peer = null; conectarAnfitriao(0); }
+    else if (peer.disconnected) peer.reconnect();
+    if (!wsSala || wsSala.readyState > 1) { wsSala = null; servidorAnfitriao(codigo); }
+  }, ms);
+}
+
+// ---------- convidado ----------
 function entrarSala(cod) {
   cod = (cod || '').replace(/\D/g, '');
   if (cod.length !== DIGITOS) { $('errInicio').textContent = 'O código tem ' + DIGITOS + ' números.'; return; }
-  souHost = false; codigo = cod;
+  limparTransporte(); desativarSala();
+  souHost = false; codigo = cod; meuId = uid();
   entrarNaTelaDaSala();
   $('caixaEspera').classList.add('hidden');
   setStatus('Procurando a sala ' + cod + '…');
-  try { peer = novoPeer(); } catch (e) { voltarInicio(e.message); return; }
-  const meuPeer = peer;
+  conectarConvidado(cod);
+}
+
+// Não deu pra entrar: na primeira vez avisa e volta; numa sala que já estava aberta, tenta de novo
+function falhaConvidado(msg) {
+  if (!salaAtiva) return voltarInicio(msg);
+  limparTransporte();
+  agendarReconexao(4000);
+}
+function agendarReconexao(ms) {
+  if (!salaAtiva || souHost) return;
+  setStatus('Reconectando…', 'off');
+  clearTimeout(tReconectar);
+  tReconectar = setTimeout(() => {
+    tReconectar = null;
+    if (!salaAtiva || conns.some((c) => c.open)) return;
+    limparTransporte();
+    conectarConvidado(codigo);
+  }, ms);
+}
+
+function conectarConvidado(cod) {
+  let meuPeer;
+  try { meuPeer = peer = novoPeer(); } catch (e) { return falhaConvidado(e.message); }
   let direta = null, desistiu = false;
   // Plano B: a conexão direta não abriu (rede de empresa/faculdade bloqueando) → vai pelo retransmissor
   const planoB = () => {
@@ -256,24 +367,31 @@ function entrarSala(cod) {
     meuPeer.removeAllListeners(); meuPeer.destroy(); peer = null;
     servidorConvidado(cod);
   };
-  peer.on('open', () => {
-    direta = peer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME } });
+  meuPeer.on('open', () => {
+    direta = meuPeer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME, chave: chaveSala, id: meuId } });
     ligarConexao(direta);
     setTimeout(planoB, 7000);
   });
-  peer.on('error', (e) => { if (!conns.some((c) => c.open)) planoB(); else erroPeer(e); });
+  meuPeer.on('error', (e) => { if (!conns.some((c) => c.open)) planoB(); else console.warn(e); });
   setTimeout(() => { if (!meuPeer.open) planoB(); }, 7000); // nem o servidor de apresentação respondeu
 }
 
-function erroPeer(e) {
-  console.warn(e);
-  if (souHost && wsSala && wsSala.readyState <= 1) { peerFalhou = true; return; } // a sala segue aberta pelo retransmissor
-  if (e.type === 'peer-unavailable') return voltarInicio('Sala não encontrada. Confira o código (e se a sala ainda está aberta no outro aparelho).');
-  if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') {
-    if (!conns.some((c) => c.open)) return voltarInicio('Sem conexão com a internet. Tente de novo.');
-    return; // já conectados direto: o servidor de apresentação não é mais necessário
-  }
-  if (!conns.some((c) => c.open)) voltarInicio('Algo deu errado (' + e.type + '). Tente de novo.');
+// Conectado pelo servidor: tenta abrir o caminho direto por trás. Se der certo, o anfitrião troca a conexão
+// velha pela nova sozinho; se não der (rede bloqueia), continua tudo pelo servidor sem ninguém perceber.
+function tentarDireta() {
+  if (!salaAtiva || souHost || peer || !conns.some((c) => c.open && c.viaServidor)) return;
+  const ocupado = itens.some((i) => i.kind === 'file' && !i.erro && (i.mine ? !i.entregue : !i.done));
+  if (ocupado) return setTimeout(tentarDireta, 20000); // não troca de caminho no meio de um arquivo
+  let p;
+  try { p = peer = novoPeer(); } catch { peer = null; return; }
+  const desiste = () => { if (peer === p) peer = null; p.removeAllListeners(); p.destroy(); };
+  p.on('open', () => {
+    const d = p.connect(PREFIXO + codigo, { reliable: true, metadata: { nome: MEU_NOME, chave: chaveSala, id: meuId } });
+    ligarConexao(d);
+    setTimeout(() => { if (!d._aceito) desiste(); }, 7000);
+  });
+  p.on('error', desiste);
+  setTimeout(() => { if (!p.open) desiste(); }, 7000);
 }
 
 // Tela acesa enquanto a sala está conectada (o celular não apaga no meio de um envio)
@@ -281,9 +399,18 @@ let travaTela = null;
 async function manterTelaAcesa() {
   try { if ('wakeLock' in navigator && !travaTela && document.visibilityState === 'visible') { travaTela = await navigator.wakeLock.request('screen'); travaTela.addEventListener('release', () => { travaTela = null; }); } } catch {}
 }
-document.addEventListener('visibilitychange', () => { if (conns.length && !$('vSala').classList.contains('hidden')) manterTelaAcesa(); });
+
+// Fecha de verdade (botão, 20 min parado ou o anfitrião fechou): avisa o outro lado e esquece a sala
+function fecharSala(msg) {
+  for (const c of conns) { try { c.send({ t: souHost ? 'fechou' : 'bye' }); } catch {} }
+  for (const i of itens) if (i.url) URL.revokeObjectURL(i.url);
+  itens = [];
+  voltarInicio(msg);
+}
 
 function voltarInicio(msg) {
+  desativarSala();
+  clearTimeout(tReabrir);
   if (travaTela) { travaTela.release().catch(() => {}); travaTela = null; }
   $('pedidos').innerHTML = '';
   encerrarConexoes();
@@ -293,11 +420,11 @@ function voltarInicio(msg) {
 }
 
 function encerrarConexoes() {
-  for (const c of conns) { try { c.send({ t: 'bye' }); } catch {} }
-  const ws = wsSala; wsSala = null;
+  const ws = wsSala, p = peer, cs = conns;
+  wsSala = null; peer = null; conns = [];
   setTimeout(() => {
-    for (const c of conns) try { c.close(); } catch {}
-    conns = []; if (peer) { peer.destroy(); peer = null; }
+    for (const c of cs) try { c.close(); } catch {}
+    if (p) { p.removeAllListeners(); p.destroy(); }
     if (ws) { ws._fim = true; try { ws.close(); } catch {} }
     for (const k in viaServidor) delete viaServidor[k];
   }, 150);
@@ -334,7 +461,7 @@ function desempacotar(buf) {
 
 // Imita a conexão do PeerJS (on/send/close/open): o resto da Ponte nem percebe a diferença
 class ConexaoServidor {
-  constructor(ws, para, nome) { this.ws = ws; this.para = para; this.metadata = { nome }; this.open = false; this.viaServidor = true; this.h = {}; }
+  constructor(ws, para, metadata) { this.ws = ws; this.para = para; this.metadata = metadata; this.open = false; this.viaServidor = true; this.h = {}; }
   on(ev, fn) { (this.h[ev] = this.h[ev] || []).push(fn); }
   emit(ev, x) { for (const f of this.h[ev] || []) f(x); }
   get dataChannel() { return { bufferedAmount: this.ws.bufferedAmount }; }
@@ -349,7 +476,8 @@ class ConexaoServidor {
 }
 
 function abrirServidor(cod, papel) {
-  const ws = new WebSocket(SERVIDOR + cod + '?papel=' + papel + '&nome=' + encodeURIComponent(MEU_NOME));
+  const q = new URLSearchParams({ papel, nome: MEU_NOME, chave: chaveSala, uid: meuId });
+  const ws = new WebSocket(SERVIDOR + cod + '?' + q);
   ws.binaryType = 'arraybuffer';
   ws._ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
   ws.addEventListener('open', () => { ws._abriu = true; });
@@ -363,15 +491,18 @@ function fecharServidor() {
 }
 
 // Anfitrião: espera também pelo retransmissor, para quem não conseguir chegar direto
-function servidorAnfitriao(cod, aoOcupado) {
+function servidorAnfitriao(cod) {
   const ws = abrirServidor(cod, 'host'); wsSala = ws;
-  ws.onopen = () => { if (!conns.length) setStatus('Esperando o outro aparelho…'); };
+  ws.onopen = () => {
+    if (peerFalhou) ativarSala(); // caminho direto bloqueado: a sala fica de pé só pelo retransmissor
+    if (!conns.some((c) => c.open)) setStatus('Esperando o outro aparelho…');
+  };
   ws.onmessage = (e) => {
     if (typeof e.data === 'string') {
       if (e.data === 'pong') return;
       const m = JSON.parse(e.data);
-      if (m.t === 'ocupado') { ws._fim = true; aoOcupado(); }
-      else if (m.t === 'entrou') { const c = new ConexaoServidor(ws, m.id, m.nome); viaServidor[m.id] = c; ligarConexao(c); c.abrir(); }
+      if (m.t === 'ocupado') { ws._fim = true; if (salaAtiva) { wsSala = null; reabrirAnfitriao(5000); } else trocarCodigo(1); }
+      else if (m.t === 'entrou') { const c = new ConexaoServidor(ws, m.id, { nome: m.nome, chave: m.chave, id: m.uid }); viaServidor[m.id] = c; ligarConexao(c); c.abrir(); }
       else if (m.t === 'saiu') { const c = viaServidor[m.id]; delete viaServidor[m.id]; if (c) c.caiu(); }
       return;
     }
@@ -380,10 +511,10 @@ function servidorAnfitriao(cod, aoOcupado) {
   ws.onclose = () => {
     for (const id in viaServidor) { viaServidor[id].caiu(); delete viaServidor[id]; }
     if (ws._fim || wsSala !== ws) return;
-    // só desiste se o caminho direto também já tiver falhado
-    if (!ws._abriu && peerFalhou && !conns.length) return voltarInicio('Sem conexão com a internet. Tente de novo.');
+    // só desiste se a sala ainda nem abriu e o caminho direto também falhou
+    if (!ws._abriu && peerFalhou && !salaAtiva) return voltarInicio('Sem conexão com a internet. Tente de novo.');
     // caiu sem querer (celular dormiu, rede oscilou): volta a esperar pelo retransmissor
-    setTimeout(() => { if (wsSala === ws && souHost) servidorAnfitriao(cod, aoOcupado); }, 2000);
+    setTimeout(() => { if (wsSala === ws && souHost) { wsSala = null; servidorAnfitriao(cod); } }, 3000);
   };
 }
 
@@ -391,7 +522,7 @@ function servidorAnfitriao(cod, aoOcupado) {
 function servidorConvidado(cod) {
   setStatus('Conectando pelo servidor…');
   const ws = abrirServidor(cod, 'guest'); wsSala = ws;
-  const c = new ConexaoServidor(ws, '', 'Outro aparelho');
+  const c = new ConexaoServidor(ws, '', { nome: 'Outro aparelho' });
   let entrou = false;
   ligarConexao(c);
   ws.onmessage = (e) => {
@@ -399,13 +530,13 @@ function servidorConvidado(cod) {
       if (e.data === 'pong') return;
       const m = JSON.parse(e.data);
       if (m.t === 'ok') { entrou = true; c.abrir(); }
-      else if (m.t === 'sem-host') { ws._fim = true; voltarInicio('Sala não encontrada. Confira o código (e se a sala ainda está aberta no outro aparelho).'); }
+      else if (m.t === 'sem-host') { ws._fim = true; falhaConvidado('Sala não encontrada. Confira o código (e se a sala ainda está aberta no outro aparelho).'); }
       return;
     }
     c.emit('data', desempacotar(e.data).m);
   };
   ws.onclose = () => {
-    if (!ws._fim && wsSala === ws && !entrou) return voltarInicio('Não consegui conectar. Confira a internet e tente de novo.');
+    if (!ws._fim && wsSala === ws && !entrou) return falhaConvidado('Não consegui conectar. Confira a internet e tente de novo.');
     c.caiu();
   };
 }
@@ -414,18 +545,48 @@ function servidorConvidado(cod) {
 // Só entra na lista "conns" quem foi aceito por quem criou a sala.
 function ligarConexao(c) {
   c.on('open', () => {
-    c._nome = (c.metadata && c.metadata.nome) || 'Outro aparelho';
-    if (souHost) pedirAprovacao(c);
-    else setStatus('Esperando o outro aparelho aceitar…');
+    const md = c.metadata || {};
+    c._nome = md.nome || 'Outro aparelho'; c._id = md.id;
+    if (!souHost) { if (!conns.some((x) => x.open)) setStatus(salaAtiva ? 'Reconectando…' : 'Esperando o outro aparelho aceitar…', salaAtiva ? 'off' : ''); return; }
+    // já foi aceito antes nesta sala (a tela apagou, o app fechou…): volta direto
+    if (chaveSala && md.chave === chaveSala) aceitar(c);
+    else pedirAprovacao(c);
   });
   c.on('data', (m) => receber(c, m));
   c.on('close', () => {
     tirarPedido(c);
+    const eraMinha = conns.includes(c);
     conns = conns.filter((x) => x !== c);
-    if ($('vSala').classList.contains('hidden')) return;
+    if ($('vSala').classList.contains('hidden') || !eraMinha) return;
+    if (!conns.some((x) => x.open)) {
+      interromperTransferencias();
+      if (!souHost && salaAtiva) return agendarReconexao(1500);
+    }
     atualizarStatusConectado();
   });
   c.on('error', (e) => console.warn('conn', e));
+}
+
+function aceitar(c) {
+  tirarPedido(c);
+  c._aceito = true;
+  const velhas = conns.filter((o) => c._id && o._id === c._id); // conexão antiga do mesmo aparelho, que caiu
+  conns = conns.filter((o) => !velhas.includes(o)).concat(c);
+  for (const o of velhas) try { o.close(); } catch {}
+  c.send({ t: 'aceito', nome: MEU_NOME, chave: chaveSala });
+  saiuDeVez = false; atividade();
+  conectado();
+}
+
+// Caiu no meio de um envio: marca o que ficou pela metade (é só mandar de novo)
+function interromperTransferencias() {
+  for (const id in recebendo) {
+    const r = recebendo[id]; r.erro = true;
+    if (r.w) { r.w.abort().catch(() => {}); r.w = null; }
+    delete recebendo[id];
+    const it = itens.find((i) => i.id === id); if (it) { it.erro = 'interrompido, mande de novo'; renderItem(it); }
+  }
+  for (const it of itens) if (it.mine && it.kind === 'file' && !it.entregue && !it.erro) { it.erro = 'interrompido, mande de novo'; renderItem(it); }
 }
 
 function pedirAprovacao(c) {
@@ -433,7 +594,7 @@ function pedirAprovacao(c) {
   li.innerHTML = '<span class="nm"></span><div class="row"><button class="pri">Aceitar</button><button>Recusar</button></div>';
   li.querySelector('.nm').textContent = c._nome + ' quer entrar';
   const [ok, nao] = li.querySelectorAll('button');
-  ok.onclick = () => { tirarPedido(c); c._aceito = true; conns.push(c); c.send({ t: 'aceito', nome: MEU_NOME }); conectado(); };
+  ok.onclick = () => aceitar(c);
   nao.onclick = () => { tirarPedido(c); try { c.send({ t: 'recusado' }); } catch {} setTimeout(() => c.close(), 300); };
   $('pedidos').appendChild(li);
   if (navigator.vibrate) navigator.vibrate(60);
@@ -452,9 +613,9 @@ function conectado() {
 
 function atualizarStatusConectado() {
   const abertas = conns.filter((c) => c.open);
-  if (abertas.length) setStatus('Conectado com ' + abertas.map((c) => c._nome).join(', ') + ' · ' + codigo + (abertas.some((c) => c.viaServidor) ? ' · via servidor' : ''), 'on');
-  else if (souHost) { setStatus('O outro aparelho saiu. Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
-  else setStatus('Desconectado da sala', 'off');
+  if (abertas.length) setStatus('Conectado com ' + [...new Set(abertas.map((c) => c._nome))].join(', ') + ' · ' + codigo + (abertas.some((c) => c.viaServidor) ? ' · via servidor' : ''), 'on');
+  else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigo : 'Esperando o outro aparelho… Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
+  else setStatus(salaAtiva ? 'Reconectando…' : 'Desconectado da sala', 'off');
 }
 
 function enviarPara(msg, exceto) { for (const c of conns) if (c !== exceto && c.open) c.send(msg); }
@@ -522,15 +683,27 @@ async function limparMinhaPasta() {
 function receber(c, m) {
   if (!m || !m.t) return;
   if (!souHost && !c._aceito) {
-    if (m.t === 'aceito') { c._aceito = true; c._nome = m.nome || c._nome; conns.push(c); conectado(); }
+    if (m.t === 'aceito') {
+      clearTimeout(tReconectar); tReconectar = null;
+      c._aceito = true; c._nome = m.nome || c._nome;
+      if (m.chave) chaveSala = m.chave;
+      conns.push(c); ativarSala(); atividade(); conectado();
+      // entrou pelo servidor (mais lento): de vez em quando tenta voltar pro caminho direto
+      if (c.viaServidor) for (const ms of [8000, 30000, 90000]) setTimeout(tentarDireta, ms);
+    }
     else if (m.t === 'recusado') voltarInicio('O outro aparelho recusou a entrada.');
     return;
   }
   if (souHost && !c._aceito) return; // ignora quem ainda não foi aceito
   if (souHost && m.t !== 'hello' && m.t !== 'bye' && m.t !== 'ack') enviarPara(m, c); // host repassa p/ outros (sala com 3+)
+  if (m.t === 'text' || m.t === 'file-start' || m.t === 'chunk' || m.t === 'file-end') atividade();
   switch (m.t) {
     case 'hello': c._nome = m.nome; atualizarStatusConectado(); break;
-    case 'bye': setTimeout(atualizarStatusConectado, 50); break;
+    case 'bye':
+      // o outro apertou "Fechar sala"
+      if (!souHost) return fecharSala('A sala foi fechada no outro aparelho.');
+      saiuDeVez = true; setTimeout(atualizarStatusConectado, 50); break;
+    case 'fechou': return fecharSala('A sala foi fechada no outro aparelho.');
     case 'text': addItem({ ...m.item, mine: false, done: true }); break;
     case 'file-start': {
       const r = recebendo[m.item.id] = { parts: [], got: 0 };
@@ -612,7 +785,7 @@ function semConexao() { if (!conns.some((c) => c.open)) { alert('Ainda não tem 
 function enviarTexto() {
   const text = $('inTexto').value.trim(); if (!text || semConexao()) return;
   const item = { id: uid(), kind: 'text', text, from: MEU_NOME, time: Date.now() };
-  enviarPara({ t: 'text', item });
+  enviarPara({ t: 'text', item }); atividade();
   addItem({ ...item, mine: true, done: true });
   $('inTexto').value = '';
 }
@@ -625,10 +798,14 @@ function enfileirarArquivo(file, desc) {
 
 async function enviarArquivo(file, item) {
   const it = itens.find((i) => i.id === item.id); if (it) { it.naFila = false; renderItem(it); }
+  const caiu = () => { if (conns.some((c) => c.open)) return false; if (it && !it.erro) { it.erro = 'interrompido, mande de novo'; renderItem(it); } return true; };
+  if (caiu()) return;
   enviarPara({ t: 'file-start', item });
   for (let off = 0; off < file.size; off += CHUNK) {
     const data = await file.slice(off, off + CHUNK).arrayBuffer();
     await esperarBuffer();
+    if (caiu()) return;
+    atividade();
     enviarPara({ t: 'chunk', id: item.id, data });
     if (it) { it.progress = Math.min(1, (off + data.byteLength) / file.size); atualizarProgresso(it); }
   }
@@ -721,10 +898,24 @@ window.addEventListener('beforeunload', (e) => { if (!$('vSala').classList.conta
 
 $('btFechar').onclick = () => {
   if (itens.length && !confirm('Fechar a sala? Tudo que foi enviado aqui some (o que você já baixou continua no aparelho).')) return;
-  for (const i of itens) if (i.url) URL.revokeObjectURL(i.url);
-  itens = [];
-  voltarInicio('');
+  fecharSala('');
 };
+
+// O app foi fechado (ou o celular matou ele) com a sala aberta: ao abrir de novo, volta pra mesma sala
+(async () => {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem('ponte-sala') || 'null'); } catch {}
+  if (!s || !s.codigo || Date.now() - s.ultima > INATIVIDADE) { localStorage.removeItem('ponte-sala'); return; }
+  if (/[?&](compartilhado|title|text|url)=/.test(location.search)) return; // veio do "Compartilhar": abre sala nova
+  if (navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === 'ponte-sala')) return; // já aberta em outra aba
+  if (salaAtiva || !$('vSala').classList.contains('hidden')) return;
+  souHost = !!s.souHost; codigo = s.codigo; chaveSala = s.chave; meuId = s.id || meuId; ultimaAtividade = s.ultima;
+  entrarNaTelaDaSala();
+  ativarSala();
+  ultimaAtividade = s.ultima; // ativarSala marcou atividade agora; mantém a contagem dos 20 min de antes
+  if (souHost) { $('txtCodigo').textContent = codigo; setStatus('Reabrindo a sala…'); peerFalhou = false; conectarAnfitriao(0); }
+  else { $('caixaEspera').classList.add('hidden'); setStatus('Reconectando…', 'off'); conectarConvidado(codigo); }
+})();
 // Compartilhado pelo menu "Compartilhar" do celular (app instalado): fotos, vídeos, arquivos, links.
 // Já cria a sala com tudo selecionado; quando o outro aparelho for aceito, envia sozinho.
 (async () => {
@@ -787,6 +978,19 @@ $('btFechar').onclick = () => {
     $('dica').classList.remove('hidden');
   };
 })();
+
+// Atualizar (só no app instalado; no navegador é só recarregar a página):
+// apaga a cópia guardada do app e recarrega já com a versão mais nova publicada
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('btAtualizar').classList.remove('hidden');
+$('btAtualizar').onclick = async () => {
+  $('btAtualizar').textContent = 'Atualizando…';
+  try {
+    const r = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (r) await r.update().catch(() => {});
+    if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('ponte-v')) await caches.delete(k);
+  } catch {}
+  location.reload();
+};
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const jaTinha = !!navigator.serviceWorker.controller;
