@@ -44,6 +44,7 @@
   button.big { width:100%; height:64px; font-size:1.05rem; }
   button.min { border:0; height:auto; padding:4px 0; color:var(--sub); font-size:.88rem; }
   button.min:hover { background:none; color:var(--ink); }
+  button.min:disabled { cursor:default; color:var(--sub); }
 
   input[type=text] { font:inherit; width:100%; height:48px; padding:0 14px; border:1px solid var(--line); background:transparent; color:var(--ink); outline:none; }
   input[type=text]::placeholder { color:#4f535c; }
@@ -194,7 +195,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 14;
+const VERSAO = 15;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -621,7 +622,7 @@ function aceitar(c) {
   const velhas = conns.filter((o) => c._id && o._id === c._id); // conexão antiga do mesmo aparelho, que caiu
   conns = conns.filter((o) => !velhas.includes(o)).concat(c);
   for (const o of velhas) try { o.close(); } catch {}
-  c.send({ t: 'aceito', nome: MEU_NOME, chave: chaveSala });
+  c.send({ t: 'aceito', nome: MEU_NOME, chave: chaveSala, ap: APARELHO });
   saiuDeVez = false; atividade(); pararChamado();
   conectado();
 }
@@ -661,9 +662,12 @@ function conectado() {
 
 function atualizarStatusConectado() {
   const abertas = conns.filter((c) => c.open);
-  // "Salvar conexão" só aparece com exatamente dois aparelhos e se essa sala ainda não é de uma conexão salva
-  $('btSalvar').classList.toggle('hidden', abertas.length !== 1 || !!salaPar);
-  if (abertas.length !== 1) $('formSalvar').classList.add('hidden');
+  // "Salvar conexão" só aparece com exatamente dois aparelhos; se os dois já têm conexão salva, mostra o nome dela
+  const jaSalva = abertas.length === 1 && (salaPar || pares.find((p) => p.outro && p.outro === abertas[0]._ap));
+  $('btSalvar').classList.toggle('hidden', abertas.length !== 1);
+  $('btSalvar').disabled = !!jaSalva;
+  $('btSalvar').textContent = jaSalva ? '✓ ' + jaSalva.nome : 'Salvar conexão';
+  if (abertas.length !== 1 || jaSalva) $('formSalvar').classList.add('hidden');
   if (abertas.length) setStatus('Conectado com ' + [...new Set(abertas.map((c) => c._nome))].join(', ') + ' · ' + codigo + (abertas.some((c) => c.viaServidor) ? ' · via servidor' : ''), 'on');
   else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigo : tChamado ? textoEspera() : 'Esperando o outro aparelho… Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
   else setStatus(salaAtiva ? 'Reconectando…' : 'Desconectado da sala', 'off');
@@ -877,8 +881,9 @@ function receber(c, m) {
   if (!souHost && !c._aceito) {
     if (m.t === 'aceito') {
       clearTimeout(tReconectar); tReconectar = null;
-      c._aceito = true; c._nome = m.nome || c._nome;
+      c._aceito = true; c._nome = m.nome || c._nome; c._ap = m.ap;
       if (m.chave) chaveSala = m.chave;
+      try { c.send({ t: 'ap', ap: APARELHO }); } catch {} // pro anfitrião saber se esta conexão já está salva
       conns.push(c); ativarSala(); atividade(); conectado();
       // entrou pelo servidor (mais lento): de vez em quando tenta voltar pro caminho direto
       if (c.viaServidor) for (const ms of [8000, 30000, 90000]) setTimeout(tentarDireta, ms);
@@ -887,6 +892,7 @@ function receber(c, m) {
     return;
   }
   if (souHost && !c._aceito) return; // ignora quem ainda não foi aceito
+  if (m.t === 'ap') { c._ap = m.ap; return atualizarStatusConectado(); }
   if (m.t === 'par') return parRecebido(c, m);
   if (m.t === 'par-ok') return parConfirmado(m);
   if (souHost && m.t !== 'hello' && m.t !== 'bye' && m.t !== 'ack') enviarPara(m, c); // host repassa p/ outros (sala com 3+)
@@ -1096,22 +1102,23 @@ $('btFechar').onclick = () => {
 };
 
 // O app foi fechado (ou o celular matou ele) com a sala aberta: ao abrir de novo, volta pra mesma sala
-(async () => {
+// (também quando abre pelo "Compartilhar": o que veio compartilhado vai pra sala que estava aberta)
+const voltouPraSala = (async () => {
   let s = null;
   try { s = JSON.parse(localStorage.getItem('ponte-sala') || 'null'); } catch {}
-  if (!s || !s.codigo || Date.now() - s.ultima > INATIVIDADE) { localStorage.removeItem('ponte-sala'); return; }
-  if (/[?&](compartilhado|title|text|url)=/.test(location.search)) return; // veio do "Compartilhar": abre sala nova
-  if (navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === 'ponte-sala')) return; // já aberta em outra aba
-  if (salaAtiva || !$('vSala').classList.contains('hidden')) return;
+  if (!s || !s.codigo || Date.now() - s.ultima > INATIVIDADE) { localStorage.removeItem('ponte-sala'); return false; }
+  if (navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === 'ponte-sala')) return false; // já aberta em outra aba
+  if (salaAtiva || !$('vSala').classList.contains('hidden')) return false;
   souHost = !!s.souHost; codigo = s.codigo; chaveSala = s.chave; meuId = s.id || meuId; ultimaAtividade = s.ultima;
   entrarNaTelaDaSala();
   ativarSala();
   ultimaAtividade = s.ultima; // ativarSala marcou atividade agora; mantém a contagem dos 20 min de antes
   if (souHost) { $('txtCodigo').textContent = codigo; setStatus('Reabrindo a sala…'); peerFalhou = false; conectarAnfitriao(0); }
   else { $('caixaEspera').classList.add('hidden'); setStatus('Reconectando…', 'off'); conectarConvidado(codigo); }
+  return true;
 })();
 // Compartilhado pelo menu "Compartilhar" do celular (app instalado): fotos, vídeos, arquivos, links.
-// Já cria a sala com tudo selecionado; quando o outro aparelho for aceito, envia sozinho.
+// Se havia sala aberta, volta pra ela; senão cria uma. Quando o outro aparelho conectar, envia sozinho.
 (async () => {
   const q = new URLSearchParams(location.search);
   let txt = [q.get('title'), q.get('text'), q.get('url')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('\n').trim();
@@ -1134,10 +1141,11 @@ $('btFechar').onclick = () => {
   }
   if (!txt && !files.length) return;
   history.replaceState(null, '', location.pathname);
-  criarSala();
+  if (!(await voltouPraSala)) criarSala();
   autoEnviar = true;
   $('inTexto').value = txt;
   if (files.length) selecionar(files);
+  if (conns.some((c) => c.open)) { autoEnviar = false; enviar(); } // a sala já reconectou antes: envia agora
 })();
 
 // Logo redonda: só aparece no navegador (some quando já está instalado como app)
