@@ -1,6 +1,6 @@
 // Testes da Ponte. Rodar: npm test
-// Sobe o site (localhost:5173) e o retransmissor de verdade, rodando local com o wrangler (127.0.0.1:8787).
-// Nada aqui fala com os servidores de produção.
+// Sobe o site (localhost:5173), o retransmissor de verdade rodando local com o wrangler (127.0.0.1:8787)
+// e um servidor PeerJS local (127.0.0.1:9000). Nada aqui fala com os servidores de produção.
 const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
@@ -13,5 +13,6 @@ module.exports = defineConfig({
     { command: 'node testes/servidor.js', url: 'http://localhost:5173/index.html', reuseExistingServer: !process.env.CI },
     { command: 'npx wrangler dev --port 8787 --ip 127.0.0.1', cwd: 'worker', port: 8787, reuseExistingServer: !process.env.CI, timeout: 120_000,
       env: { WRANGLER_SEND_METRICS: 'false' } },
+    { command: 'npx peer --port 9000 --host 127.0.0.1', port: 9000, reuseExistingServer: !process.env.CI },
   ],
 });

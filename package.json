@@ -3,10 +3,14 @@
   "private": true,
   "description": "Testes da Ponte. O site em si não tem build: estes pacotes servem só para testar.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "vendor": "esbuild ferramentas/ristretto-entrada.js --bundle --minify --format=iife --legal-comments=inline --banner:js=\"/*! @noble/curves 1.9.7 e @noble/hashes (MIT) — Paul Miller, paulmillr.com. Gerado por: npm run vendor */\" --outfile=vendor/ristretto.js"
   },
   "devDependencies": {
+    "@noble/curves": "^1.9.7",
     "@playwright/test": "^1.63.0",
+    "esbuild": "^0.25.10",
+    "peer": "^1.0.2",
     "wrangler": "^4.170.0",
     "ws": "^8.23.1"
   }

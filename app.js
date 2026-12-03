@@ -3,9 +3,12 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 18;
-const PREFIXO = 'ponte-cp-v1-';
-const DIGITOS = 4;
+const VERSAO = 19;
+const PREFIXO = 'ponte-cp-v2-';
+const DIGITOS = 4;         // os 4 primeiros números: acham a sala (os servidores veem)
+const DIGITOS_PIN = 2;     // os 2 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
+const DIGITOS_TOTAL = DIGITOS + DIGITOS_PIN;
+const MAX_ERROS_PIN = 3;   // depois de 3 tentativas com o código errado, o código para de valer
 const CHUNK = 64 * 1024;
 const $ = (id) => document.getElementById(id);
 const ehCelular = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
@@ -19,7 +22,11 @@ let filaEnvio = Promise.resolve();
 // ---------- utilidades ----------
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const gerarCodigo = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10 ** DIGITOS).padStart(DIGITOS, '0');
+const sortear = (n) => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10 ** n).padStart(n, '0');
+const gerarCodigo = () => sortear(DIGITOS);
+const gerarPin = () => sortear(DIGITOS_PIN);
+// "482 715": os 6 números como a pessoa vê e digita
+const codigoVisivel = () => { const c = codigo + pinSala; return c.length === 6 ? c.slice(0, 3) + ' ' + c.slice(3) : c; };
 function fmtTam(b) { if (b < 1024) return b + ' B'; if (b < 1048576) return Math.round(b / 1024) + ' KB'; if (b < 1073741824) return (b / 1048576).toFixed(1) + ' MB'; return (b / 1073741824).toFixed(2) + ' GB'; }
 const fmtHora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const fmtData = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -33,7 +40,7 @@ function mostrar(v) {
   for (const s of ['vInicio', 'vSala', 'vSobre']) $(s).classList.toggle('hidden', s !== v);
   $('btVoltarSala').classList.toggle('hidden', !(v === 'vInicio' && naSala));
   $('btGerar').classList.toggle('pri', !naSala); // com sala aberta, o destaque é "Voltar para a sala"
-  if (naSala) $('btVoltarSala').textContent = 'Voltar para a sala ' + codigo;
+  if (naSala) $('btVoltarSala').textContent = 'Voltar para a sala ' + codigoVisivel();
   window.scrollTo(0, 0);
 }
 function setStatus(txt, estado) { $('txtStatus').textContent = txt; $('dot').className = 'dot ' + (estado || ''); }
@@ -48,7 +55,7 @@ $('btGerar').onclick = () => { sairDaAnterior(); criarSala(); };
 const entrarPeloCampo = () => { sairDaAnterior(); entrarSala($('inCodigo').value); };
 $('btEntrar').onclick = entrarPeloCampo;
 $('inCodigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') entrarPeloCampo(); });
-$('inCodigo').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); $('errInicio').textContent = ''; if (e.target.value.length === DIGITOS) entrarPeloCampo(); });
+$('inCodigo').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, DIGITOS_TOTAL); $('errInicio').textContent = ''; if (e.target.value.length === DIGITOS_TOTAL) entrarPeloCampo(); });
 $('btVoltarSala').onclick = () => mostrar('vSala');
 
 // ---------- apresentação ----------
@@ -83,7 +90,10 @@ function entrarNaTelaDaSala() {
 // quem já foi aceito recebe uma "chave" da sala e volta sem precisar ser aceito de novo.
 const INATIVIDADE = 20 * 60 * 1000;
 let salaAtiva = false;    // a sala está "de pé" (sobrevive a quedas)
-let chaveSala = '';       // segredo da sala, só quem foi aceito conhece
+let chaveSala = '';       // segredo da sala, só quem foi aceito conhece (nunca passa pelos servidores)
+let pinSala = '';         // os 2 últimos números do código
+let fichaSala = '';       // anfitrião: identifica esta sala no retransmissor (para voltar a ela); não é segredo
+let errosPin = 0;         // anfitrião: tentativas de entrar com o código que não deram certo
 let meuId = uid();        // identifica este aparelho na sala (para trocar a conexão velha pela nova)
 let ultimaAtividade = 0, ultimoSalvo = 0, tReconectar = null, soltarTrava = null;
 let saiuDeVez = false;    // anfitrião: o convidado apertou "Fechar sala" (não vai voltar)
@@ -91,7 +101,7 @@ let saiuDeVez = false;    // anfitrião: o convidado apertou "Fechar sala" (não
 function salvarSala() {
   if (!salaAtiva) return;
   ultimoSalvo = Date.now();
-  localStorage.setItem('ponte-sala', JSON.stringify({ codigo, souHost, chave: chaveSala, id: meuId, ultima: ultimaAtividade }));
+  localStorage.setItem('ponte-sala', JSON.stringify({ codigo, pin: pinSala, ficha: fichaSala, souHost, chave: chaveSala, id: meuId, ultima: ultimaAtividade }));
 }
 function atividade() { ultimaAtividade = Date.now(); if (Date.now() - ultimoSalvo > 10000) salvarSala(); }
 function ativarSala() {
@@ -102,7 +112,7 @@ function ativarSala() {
   if (navigator.locks && !soltarTrava) navigator.locks.request('ponte-sala', () => new Promise((r) => { soltarTrava = r; }));
 }
 function desativarSala() {
-  salaAtiva = false; chaveSala = '';
+  salaAtiva = false; chaveSala = ''; pinSala = ''; fichaSala = ''; errosPin = 0;
   clearTimeout(tReconectar); tReconectar = null;
   localStorage.removeItem('ponte-sala');
   if (soltarTrava) { soltarTrava(); soltarTrava = null; }
@@ -152,11 +162,11 @@ function limparTransporte() {
 // ---------- anfitrião ----------
 function criarSala(par) {
   limparTransporte(); desativarSala();
-  souHost = true; codigo = gerarCodigo(); peerFalhou = false;
+  souHost = true; codigo = gerarCodigo(); pinSala = gerarPin(); fichaSala = uid() + uid(); errosPin = 0; peerFalhou = false;
   // sala de conexão salva: usa a chave do par, então o outro aparelho entra sem precisar aceitar
-  salaPar = par || null; chaveSala = par ? par.chave : uid() + uid();
+  salaPar = par || null; chaveSala = par ? par.chave : uid() + uid(); rotacaoFeita = false;
   entrarNaTelaDaSala();
-  $('txtCodigo').textContent = codigo;
+  $('txtCodigo').textContent = codigoVisivel();
   setStatus(par ? 'Chamando ' + par.nome + '…' : 'Preparando a sala…');
   conectarAnfitriao(0);
 }
@@ -178,7 +188,7 @@ function conectarAnfitriao(tentativa) {
     }
     peerFalhou = true;
     if (!salaAtiva) {
-      if (wsSala && wsSala.readyState <= 1) return; // segue pelo retransmissor
+      if (wsSala && wsSala.readyState <= 1) { if (wsSala.readyState === 1) ativarSala(); return; } // segue pelo retransmissor
       return voltarInicio('Sem conexão com a internet. Tente de novo.');
     }
     reabrirAnfitriao(5000);
@@ -189,7 +199,7 @@ function conectarAnfitriao(tentativa) {
 function trocarCodigo(tentativa) {
   if (peer) { peer.removeAllListeners(); peer.destroy(); peer = null; }
   fecharServidor();
-  codigo = gerarCodigo(); $('txtCodigo').textContent = codigo;
+  codigo = gerarCodigo(); $('txtCodigo').textContent = codigoVisivel();
   conectarAnfitriao(tentativa);
 }
 
@@ -206,16 +216,22 @@ function reabrirAnfitriao(ms) {
 }
 
 // ---------- convidado ----------
-function entrarSala(cod, par) {
+// Pelo código: 6 números (4 acham a sala, 2 provam que é a sala certa).
+// Por conexão salva: só os 4 da sala, e a chave da conexão salva faz a prova.
+function entrarSala(cod, par, chavePar) {
   cod = (cod || '').replace(/\D/g, '');
-  if (cod.length !== DIGITOS) { $('errInicio').textContent = 'O código tem ' + DIGITOS + ' números.'; return; }
+  if (!par && cod.length !== DIGITOS_TOTAL) {
+    $('errInicio').textContent = cod.length === DIGITOS ? 'O código agora tem 6 números. Se o outro aparelho mostra só 4, atualize o Ponte nele.' : 'O código tem 6 números.';
+    return;
+  }
+  if (par && cod.length !== DIGITOS) return;
   limparTransporte(); desativarSala();
-  souHost = false; codigo = cod; meuId = uid();
-  salaPar = par || null; if (par) chaveSala = par.chave;
+  souHost = false; codigo = cod.slice(0, DIGITOS); pinSala = par ? '' : cod.slice(DIGITOS); meuId = uid();
+  salaPar = par || null; if (par) chaveSala = chavePar;
   entrarNaTelaDaSala();
   $('caixaEspera').classList.add('hidden');
-  setStatus(par ? 'Conectando com ' + par.nome + '…' : 'Procurando a sala ' + cod + '…');
-  conectarConvidado(cod);
+  setStatus(par ? 'Conectando com ' + par.nome + '…' : 'Procurando a sala ' + codigoVisivel() + '…');
+  conectarConvidado(codigo);
 }
 
 // Não deu pra entrar: na primeira vez avisa e volta; numa sala que já estava aberta, tenta de novo
@@ -262,7 +278,7 @@ function conectarConvidado(cod) {
     servidorConvidado(cod);
   };
   meuPeer.on('open', () => {
-    direta = meuPeer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME, chave: chaveSala, id: meuId } });
+    direta = meuPeer.connect(PREFIXO + cod, { reliable: true, metadata: { nome: MEU_NOME, id: meuId } });
     ligarConexao(direta);
     setTimeout(planoB, 7000);
   });
@@ -280,7 +296,8 @@ function tentarDireta() {
   try { p = peer = novoPeer(); } catch { peer = null; return; }
   const desiste = () => { if (peer === p) peer = null; p.removeAllListeners(); p.destroy(); };
   p.on('open', () => {
-    const d = p.connect(PREFIXO + codigo, { reliable: true, metadata: { nome: MEU_NOME, chave: chaveSala, id: meuId } });
+    const d = p.connect(PREFIXO + codigo, { reliable: true, metadata: { nome: MEU_NOME, id: meuId } });
+    d._extra = true; // caminho extra: se não der certo, só é descartado
     ligarConexao(d);
     setTimeout(() => { if (!d._aceito) desiste(); }, 7000);
   });
@@ -387,6 +404,7 @@ class ConexaoServidor {
       const par = await this.meuPar;
       const outro = await crypto.subtle.importKey('raw', pub, ECDH, false, []);
       const k = await crypto.subtle.deriveKey({ name: 'ECDH', public: outro }, par.privateKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      this._pubs = [Pake.paraB64(new Uint8Array(await crypto.subtle.exportKey('raw', par.publicKey))), Pake.paraB64(new Uint8Array(pub))];
       this.cifrada = true; this._chaveOk(k);
     } catch (e) { console.warn('chave inválida', e); }
   }
@@ -415,6 +433,8 @@ class ConexaoServidor {
       } catch (e) { console.warn('pacote inválido', e); }
     });
   }
+  // as duas chaves públicas deste canal: a prova do pake.js fica amarrada a elas
+  vinculo() { return this._pubs ? 'retransmissor:' + this._pubs.slice().sort().join('|') : null; }
   abrir() { this.open = true; this.emit('open'); }
   caiu() { if (this.fechada) return; this.fechada = true; this.open = false; this.emit('close'); }
   close() {
@@ -425,7 +445,8 @@ class ConexaoServidor {
 }
 
 function abrirServidor(cod, papel) {
-  const q = new URLSearchParams({ papel, nome: MEU_NOME, chave: chaveSala, uid: meuId });
+  // "chave" aqui é só a ficha do anfitrião (para voltar à mesma sala); o segredo da sala nunca vai para o servidor
+  const q = new URLSearchParams({ papel, nome: MEU_NOME, chave: papel === 'host' ? fichaSala : '', uid: meuId });
   const ws = new WebSocket(SERVIDOR + cod + '?' + q);
   ws.binaryType = 'arraybuffer';
   ws._ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
@@ -451,7 +472,7 @@ function servidorAnfitriao(cod) {
       if (e.data === 'pong') return;
       const m = JSON.parse(e.data);
       if (m.t === 'ocupado') { ws._fim = true; if (salaAtiva) { wsSala = null; reabrirAnfitriao(5000); } else trocarCodigo(1); }
-      else if (m.t === 'entrou') { const c = new ConexaoServidor(ws, m.id, { nome: m.nome, chave: m.chave, id: m.uid }); viaServidor[m.id] = c; ligarConexao(c); c.iniciar(); }
+      else if (m.t === 'entrou') { const c = new ConexaoServidor(ws, m.id, { nome: m.nome, id: m.uid }); viaServidor[m.id] = c; ligarConexao(c); c.iniciar(); }
       else if (m.t === 'saiu') { const c = viaServidor[m.id]; delete viaServidor[m.id]; if (c) c.caiu(); }
       return;
     }
@@ -491,18 +512,17 @@ function servidorConvidado(cod) {
 }
 
 // ---------- conexão ----------
-// Só entra na lista "conns" quem foi aceito por quem criou a sala.
+// Toda conexão começa com a prova de que o outro aparelho conhece o segredo (pake.js).
+// Antes disso, nada passa. Só entra na lista "conns" quem foi aceito por quem criou a sala.
 function ligarConexao(c) {
   c.on('open', () => {
     const md = c.metadata || {};
     c._nome = md.nome || 'Outro aparelho'; c._id = md.id;
-    if (!souHost) { if (!conns.some((x) => x.open)) setStatus(salaAtiva ? 'Reconectando…' : 'Esperando o outro aparelho aceitar…', salaAtiva ? 'off' : ''); return; }
-    // já foi aceito antes nesta sala (a tela apagou, o app fechou…): volta direto
-    if (chaveSala && md.chave === chaveSala) aceitar(c);
-    else pedirAprovacao(c);
+    autenticarConexao(c);
   });
   c.on('data', (m) => receber(c, m));
   c.on('close', () => {
+    if (c._pake) c._pake.cancelar();
     tirarPedido(c);
     const eraMinha = conns.includes(c);
     conns = conns.filter((x) => x !== c);
@@ -516,6 +536,82 @@ function ligarConexao(c) {
   c.on('error', (e) => console.warn('conn', e));
 }
 
+// O canal criptografado de verdade: impressões digitais do DTLS (conexão direta) ou chaves ECDH (retransmissor).
+// Quem estiver no meio faz cada lado ver um canal diferente, e a prova falha.
+function vinculoDe(c) {
+  if (c.viaServidor) return c.vinculo();
+  const pc = c.peerConnection;
+  const digitais = (d) => ((d && d.sdp) || '').split(/\r?\n/).filter((l) => l.startsWith('a=fingerprint:')).map((l) => l.trim().toLowerCase()).sort().join(',');
+  const minha = digitais(pc && pc.localDescription), dele = digitais(pc && pc.remoteDescription);
+  return minha && dele ? 'dtls:' + [minha, dele].sort().join('|') : null;
+}
+
+function autenticarConexao(c) {
+  const vinculo = vinculoDe(c);
+  if (!vinculo) { console.warn('canal sem impressão digital'); try { c.close(); } catch {} return; }
+  if (souHost) {
+    // aparelho com o Ponte antigo não sabe fazer a prova: avisa quem está com a sala
+    setTimeout(() => { if (!c._autenticado && !c._pakeComecou && c.open) { avisoVersaoAntiga(); try { c.close(); } catch {} } }, 12000);
+  } else if (!conns.some((x) => x.open)) setStatus(salaAtiva ? 'Reconectando…' : 'Conferindo o código…', salaAtiva ? 'off' : '');
+  const pedido = chaveSala ? 'sala' : 'pin';
+  c._pake = Pake.autenticacao({
+    papel: souHost ? 'anfitriao' : 'convidado', codigo, vinculo, enviar: (m) => c.send(m),
+    modo: pedido, segredo: pedido === 'sala' ? chaveSala : pinSala,
+    segredoPara: (modo) => {
+      c._pakeComecou = true;
+      if (modo === 'sala') return chaveSala || null;
+      if (!pinSala || errosPin >= MAX_ERROS_PIN) return null;
+      errosPin++; // só volta a diminuir se a prova der certo
+      return pinSala;
+    },
+  });
+  for (const m of c._antes || []) c._pake.receber(m);
+  c._antes = null;
+  c._pake.resultado.then((r) => (r.ok ? autenticada(c, r.modo) : falhaAutenticacao(c, r)));
+}
+
+function autenticada(c, modo) {
+  c._autenticado = true; c._modo = modo;
+  if (!souHost) {
+    if (!conns.some((x) => x.open)) setStatus(salaAtiva ? 'Reconectando…' : 'Esperando o outro aparelho aceitar…', salaAtiva ? 'off' : '');
+    return;
+  }
+  if (modo === 'pin') { errosPin = Math.max(0, errosPin - 1); pedirAprovacao(c); }
+  else aceitar(c); // já foi aceito antes nesta sala, ou é a conexão salva: volta direto
+}
+
+function falhaAutenticacao(c, r) {
+  setTimeout(() => { try { c.close(); } catch {} }, 1000); // dá tempo do aviso de erro chegar ao outro lado
+  if (r.motivo === 'fechou') {
+    if (souHost || c._extra || conns.some((x) => x.open)) return;
+    if (salaAtiva) return agendarReconexao(2000);
+    return voltarInicio('Não consegui conectar. Tente de novo.');
+  }
+  if (souHost) {
+    // o código para de valer depois de 3 erros; sem ninguém na sala, fecha e pede um código novo
+    if (r.modo === 'pin' && errosPin >= MAX_ERROS_PIN && !conns.some((x) => x.open) && !salaPar) {
+      voltarInicio('Alguém errou o código 3 vezes. Por segurança, a sala foi fechada. Gere um código novo.');
+    }
+    return;
+  }
+  if (c._extra) return; // caminho direto extra que não deu certo: segue pelo que já funciona
+  if (r.motivo === 'tempo' || r.motivo === 'invalido') {
+    if (salaAtiva) return agendarReconexao(3000);
+    return voltarInicio('O outro aparelho não respondeu. Se ele mostra um código de 4 números, atualize o Ponte nele.');
+  }
+  if (r.modo === 'pin') return voltarInicio(r.motivo === 'bloqueado' ? 'Esse código parou de valer depois de 3 tentativas erradas. Peça um código novo.' : 'Código errado. Confira os 6 números.');
+  voltarInicio(salaPar ? 'Não consegui confirmar que é o mesmo aparelho de "' + salaPar.nome + '". Por segurança, não conectei.' : 'Não consegui confirmar o outro aparelho. Por segurança, a sala foi fechada.');
+}
+
+function avisoVersaoAntiga() {
+  if ($('avisoAntigo')) return;
+  const li = document.createElement('li'); li.className = 'pedido'; li.id = 'avisoAntigo';
+  li.innerHTML = '<span class="nm"></span>';
+  li.querySelector('.nm').textContent = 'Um aparelho com o Ponte desatualizado tentou entrar. Atualize o app nele.';
+  $('pedidos').appendChild(li);
+  setTimeout(() => li.remove(), 15000);
+}
+
 function aceitar(c) {
   tirarPedido(c);
   c._aceito = true;
@@ -525,6 +621,7 @@ function aceitar(c) {
   c.send({ t: 'aceito', nome: MEU_NOME, chave: chaveSala, ap: APARELHO });
   saiuDeVez = false; atividade(); pararChamado();
   conectado();
+  trocarChaveDoPar(c);
 }
 
 // Caiu no meio de um envio: marca o que ficou pela metade (é só mandar de novo)
@@ -571,8 +668,8 @@ function atualizarStatusConectado() {
   if (abertas.length !== 1 || jaSalva) $('formSalvar').classList.add('hidden');
   $('cadeado').classList.toggle('hidden', !abertas.length);
   $('txtCadeado').textContent = abertas.some((c) => c.viaServidor) ? 'Criptografado · via retransmissor' : 'Criptografado · direto';
-  if (abertas.length) setStatus('Conectado com ' + [...new Set(abertas.map((c) => c._nome))].join(', ') + ' · ' + codigo, 'on');
-  else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigo : tChamado ? textoEspera() : 'Esperando o outro aparelho… Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
+  if (abertas.length) setStatus('Conectado com ' + [...new Set(abertas.map((c) => c._nome))].join(', ') + ' · ' + codigoVisivel(), 'on');
+  else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigoVisivel() : tChamado ? textoEspera() : 'Esperando o outro aparelho… Código: ' + codigoVisivel(), 'off'); $('txtCodigo').textContent = codigoVisivel(); $('caixaEspera').classList.remove('hidden'); }
   else setStatus(salaAtiva ? 'Reconectando…' : 'Desconectado da sala', 'off');
 }
 
@@ -640,12 +737,17 @@ async function limparMinhaPasta() {
 // ---------- conexões salvas ----------
 // Salva só "quem é o outro aparelho" (nada do que foi enviado). Cada aparelho tem uma caixa de chamados
 // no retransmissor: tocar numa conexão salva abre uma sala e chama o outro aparelho, que só toca em Entrar.
+// A chave da conexão salva fica só nos dois aparelhos: o chamado leva uma etiqueta feita com ela (não a chave),
+// e na sala ela é a prova do pake.js de que é o mesmo aparelho de sempre.
+// Conexões salvas antes da versão 19 tiveram a chave passando pelo retransmissor: são trocadas por uma
+// chave nova na primeira conexão (par-nova). Durante a troca, cada lado aceita também a chave pendente/antiga.
 const APARELHO = localStorage.getItem('ponte-aparelho') || (() => { const v = (uid() + uid()).replace(/[^a-z0-9]/g, '').slice(0, 32); localStorage.setItem('ponte-aparelho', v); return v; })();
 const SEGREDO_AP = localStorage.getItem('ponte-aparelho-chave') || (() => { const v = uid() + uid(); localStorage.setItem('ponte-aparelho-chave', v); return v; })();
 let pares = (() => { try { return JSON.parse(localStorage.getItem('ponte-pares') || '[]'); } catch { return []; } })();
 let salaPar = null;       // conexão salva desta sala (se veio de uma)
 let parPendente = null;   // salvando: esperando o outro aparelho confirmar
 let tChamado = null, wsCaixa = null;
+let rotacaoFeita = false; // anfitrião: já pediu a troca da chave da conexão salva nesta sala
 const ignorados = {};     // par -> até quando ignorar chamados ("Agora não")
 
 function textoEspera() { return salaPar && tChamado ? 'Chamando ' + salaPar.nome + '…' : 'Esperando o outro aparelho…'; }
@@ -684,7 +786,7 @@ $('inNomePar').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('bt
 $('btConfirmarSalvar').onclick = () => {
   const c = conns.find((x) => x.open); const nome = $('inNomePar').value.trim().slice(0, 40);
   if (!c || !nome) return;
-  parPendente = { id: uid(), nome, chave: uid() + uid() };
+  parPendente = { id: uid(), nome, chave: uid() + uid(), v: 2 };
   c.send({ t: 'par', par: parPendente, de: APARELHO });
   $('btConfirmarSalvar').textContent = 'Salvando…';
 };
@@ -698,13 +800,42 @@ function guardarPar(p) {
 }
 function parRecebido(c, m) {
   if (!m.par || !m.de) return;
-  guardarPar({ id: m.par.id, nome: String(m.par.nome).slice(0, 40), chave: m.par.chave, outro: m.de });
+  guardarPar({ id: m.par.id, nome: String(m.par.nome).slice(0, 40), chave: String(m.par.chave), outro: m.de, v: 2 });
   c.send({ t: 'par-ok', id: m.par.id, de: APARELHO });
 }
 function parConfirmado(m) {
   if (!parPendente || parPendente.id !== m.id || !m.de) return;
   const p = { ...parPendente, outro: m.de }; parPendente = null;
   guardarPar(p);
+}
+
+// Troca a chave de uma conexão salva antiga (quem abriu a sala pede; o outro confirma)
+function trocarChaveDoPar(c) {
+  const p = salaPar;
+  if (!souHost || !p || p.v === 2 || rotacaoFeita || c._modo !== 'sala') return;
+  rotacaoFeita = true;
+  p.pendente = uid() + uid(); gravarPares();
+  try { c.send({ t: 'par-nova', id: p.id, chave: p.pendente }); } catch {}
+}
+function parNovaRecebida(c, m) {
+  const p = pares.find((x) => x.id === m.id); if (!p || !m.chave) return;
+  p.antiga = chaveSala || p.chave; p.chave = String(m.chave); p.v = 2; delete p.pendente; gravarPares();
+  try { c.send({ t: 'par-nova-ok', id: p.id }); } catch {}
+}
+function parNovaConfirmada(m) {
+  const p = pares.find((x) => x.id === m.id); if (!p || !p.pendente) return;
+  p.chave = p.pendente; p.v = 2; delete p.pendente; delete p.antiga; gravarPares();
+}
+// Qual chave o outro aparelho usou no chamado (a etiqueta foi feita com a chave principal dele)
+async function chaveDoChamado(p, x) {
+  const texto = [p.id, x.codigo, x.quando, x.de].join('|');
+  for (const qual of ['chave', 'pendente', 'antiga']) {
+    if (!p[qual] || !(await Pake.conferirEtiqueta(p[qual], texto, x.tag))) continue;
+    if (qual === 'pendente') { p.chave = p.pendente; p.v = 2; delete p.pendente; delete p.antiga; gravarPares(); }
+    else if (qual === 'chave' && p.antiga) { delete p.antiga; gravarPares(); }
+    return qual === 'pendente' ? p.chave : p[qual];
+  }
+  return null;
 }
 
 // Caixa de chamados deste aparelho (só fica ligada se houver conexão salva)
@@ -714,14 +845,16 @@ function ligarCaixa() {
   const ws = wsCaixa = new WebSocket(SERVIDOR + 'ap-' + APARELHO + '?' + new URLSearchParams({ papel: 'host', chave: SEGREDO_AP }));
   ws._ping = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 30000);
   ws.onopen = () => { ws._abriu = true; };
-  ws.onmessage = (e) => {
+  ws.onmessage = async (e) => {
     if (typeof e.data !== 'string' || e.data === 'pong') return;
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.t !== 'entrou') return;
     try { ws.send(JSON.stringify({ t: 'expulsar', id: m.id })); } catch {} // chamado entregue
     let x; try { x = JSON.parse(m.extra); } catch { return; }
-    const p = pares.find((q) => q.id === x.par && q.chave === x.chave);
-    if (p && /^\d{4}$/.test(x.codigo)) chamadoRecebido(p, x);
+    const p = x && pares.find((q) => q.id === x.par);
+    if (!p || !/^\d{4}$/.test(x.codigo) || typeof x.tag !== 'string' || !(Math.abs(Date.now() - x.quando) < 10 * 60 * 1000)) return;
+    const chave = await chaveDoChamado(p, x);
+    if (chave) chamadoRecebido(p, x, chave);
   };
   ws.onclose = (e) => {
     clearInterval(ws._ping);
@@ -737,9 +870,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function iniciarChamado() {
   pararChamado();
   const p = salaPar;
-  const chamar = () => {
+  const chamar = async () => {
     if (salaPar !== p || !salaAtiva || conns.some((c) => c.open)) return pararChamado();
-    const extra = JSON.stringify({ par: p.id, chave: p.chave, codigo, de: APARELHO, nome: MEU_NOME });
+    const quando = Date.now();
+    const tag = await Pake.etiqueta(chaveSala, [p.id, codigo, quando, APARELHO].join('|'));
+    if (salaPar !== p || !salaAtiva) return;
+    const extra = JSON.stringify({ par: p.id, codigo, quando, de: APARELHO, nome: MEU_NOME, tag });
     const ws = new WebSocket(SERVIDOR + 'ap-' + p.outro + '?' + new URLSearchParams({ papel: 'guest', nome: MEU_NOME, extra }));
     ws.onmessage = (e) => { if (e.data === '{"t":"sem-host"}' && !conns.length) setStatus('Chamando ' + p.nome + '… (abra a Ponte no outro aparelho)'); };
     setTimeout(() => { try { ws.close(); } catch {} }, 4000);
@@ -750,10 +886,10 @@ function iniciarChamado() {
 function pararChamado() { if (tChamado) { clearInterval(tChamado); tChamado = null; } }
 
 // Quem recebe: aviso no início com "Entrar"
-function chamadoRecebido(p, x) {
+function chamadoRecebido(p, x, chave) {
   // os dois tocaram na conexão ao mesmo tempo: um entra na sala do outro (decide pelo id do aparelho)
   if (naSala) {
-    if (salaPar && salaPar.id === p.id && souHost && !conns.some((c) => c.open) && APARELHO > x.de) { voltarInicio(''); setTimeout(() => entrarSala(x.codigo, p), 200); }
+    if (salaPar && salaPar.id === p.id && souHost && !conns.some((c) => c.open) && APARELHO > x.de) { voltarInicio(''); setTimeout(() => entrarSala(x.codigo, p, chave), 200); }
     return;
   }
   if ((ignorados[p.id] || 0) > Date.now()) return;
@@ -762,13 +898,13 @@ function chamadoRecebido(p, x) {
     li = document.createElement('li'); li.className = 'pedido'; li.id = 'chamado-' + p.id;
     li.innerHTML = '<span class="nm"></span><div class="row"><button class="pri">Entrar</button><button>Agora não</button></div>';
     const [ok, nao] = li.querySelectorAll('button');
-    ok.onclick = () => { li.remove(); entrarSala(li._codigo, p); };
+    ok.onclick = () => { li.remove(); entrarSala(li._codigo, p, li._chave); };
     nao.onclick = () => { li.remove(); ignorados[p.id] = Date.now() + 60000; };
     $('chamados').appendChild(li);
     if (navigator.vibrate) navigator.vibrate([60, 80, 60]);
   }
   li.querySelector('.nm').textContent = x.nome + ' está chamando · ' + p.nome;
-  li._codigo = x.codigo;
+  li._codigo = x.codigo; li._chave = chave;
   clearTimeout(li._some); li._some = setTimeout(() => li.remove(), 8000); // o outro desistiu
 }
 
@@ -778,6 +914,9 @@ ligarCaixa();
 // ---------- receber ----------
 function receber(c, m) {
   if (!m || !m.t) return;
+  // a prova de identidade vem antes de tudo; sem ela, nada mais é aceito desta conexão
+  if (String(m.t).startsWith('_pake')) { if (c._pake) c._pake.receber(m); else (c._antes = c._antes || []).push(m); return; }
+  if (!c._autenticado) return;
   c._visto = Date.now();
   if (m.t === 'ping') { try { c.send({ t: 'pong' }); } catch {} return; }
   if (m.t === 'pong') { c._temPong = true; return; }
@@ -798,6 +937,8 @@ function receber(c, m) {
   if (m.t === 'ap') { c._ap = m.ap; return atualizarStatusConectado(); }
   if (m.t === 'par') return parRecebido(c, m);
   if (m.t === 'par-ok') return parConfirmado(m);
+  if (m.t === 'par-nova') return parNovaRecebida(c, m);
+  if (m.t === 'par-nova-ok') return parNovaConfirmada(m);
   if (souHost && m.t !== 'hello' && m.t !== 'bye' && m.t !== 'ack') enviarPara(m, c); // host repassa p/ outros (sala com 3+)
   if (m.t === 'text' || m.t === 'file-start' || m.t === 'chunk' || m.t === 'file-end') atividade();
   switch (m.t) {
@@ -1014,10 +1155,11 @@ const voltouPraSala = (async () => {
   if (navigator.locks && (await navigator.locks.query()).held.some((l) => l.name === 'ponte-sala')) return false; // já aberta em outra aba
   if (salaAtiva || naSala) return false;
   souHost = !!s.souHost; codigo = s.codigo; chaveSala = s.chave; meuId = s.id || meuId; ultimaAtividade = s.ultima;
+  pinSala = s.pin || (souHost ? gerarPin() : ''); fichaSala = s.ficha || uid() + uid(); errosPin = 0;
   entrarNaTelaDaSala();
   ativarSala();
   ultimaAtividade = s.ultima; // ativarSala marcou atividade agora; mantém a contagem dos 20 min de antes
-  if (souHost) { $('txtCodigo').textContent = codigo; setStatus('Reabrindo a sala…'); peerFalhou = false; conectarAnfitriao(0); }
+  if (souHost) { $('txtCodigo').textContent = codigoVisivel(); setStatus('Reabrindo a sala…'); peerFalhou = false; conectarAnfitriao(0); }
   else { $('caixaEspera').classList.add('hidden'); setStatus('Reconectando…', 'off'); desdeQueda = Date.now(); conectarConvidado(codigo); }
   return true;
 })();
