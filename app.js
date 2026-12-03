@@ -3,7 +3,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 19;
+const VERSAO = 20;
 const PREFIXO = 'ponte-cp-v2-';
 const DIGITOS = 4;         // os 4 primeiros números: acham a sala (os servidores veem)
 const DIGITOS_PIN = 2;     // os 2 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
@@ -588,10 +588,13 @@ function falhaAutenticacao(c, r) {
     return voltarInicio('Não consegui conectar. Tente de novo.');
   }
   if (souHost) {
+    if (r.modo !== 'pin') return;
     // o código para de valer depois de 3 erros; sem ninguém na sala, fecha e pede um código novo
-    if (r.modo === 'pin' && errosPin >= MAX_ERROS_PIN && !conns.some((x) => x.open) && !salaPar) {
-      voltarInicio('Alguém errou o código 3 vezes. Por segurança, a sala foi fechada. Gere um código novo.');
+    if (errosPin >= MAX_ERROS_PIN && !conns.some((x) => x.open) && !salaPar) {
+      return voltarInicio('Alguém errou o código 3 vezes. Por segurança, a sala foi fechada. Gere um código novo.');
     }
+    // quem gerou o código também fica sabendo (se o outro jura que digitou certo, algo está errado no caminho)
+    avisoErroCodigo();
     return;
   }
   if (c._extra) return; // caminho direto extra que não deu certo: segue pelo que já funciona
@@ -599,8 +602,32 @@ function falhaAutenticacao(c, r) {
     if (salaAtiva) return agendarReconexao(3000);
     return voltarInicio('O outro aparelho não respondeu. Se ele mostra um código de 4 números, atualize o Ponte nele.');
   }
-  if (r.modo === 'pin') return voltarInicio(r.motivo === 'bloqueado' ? 'Esse código parou de valer depois de 3 tentativas erradas. Peça um código novo.' : 'Código errado. Confira os 6 números.');
+  if (r.modo === 'pin') {
+    if (r.motivo === 'bloqueado') return voltarInicio('Esse código parou de valer depois de 3 tentativas erradas. Peça um código novo.');
+    // o aparelho não tem como saber se foi erro de digitação ou alguém no meio do caminho.
+    // Mas errar 2 vezes com os mesmos 6 números (que a pessoa acabou de conferir) quase nunca é digitação.
+    const tentado = codigo + pinSala, repetiu = ultimoCodigoErrado === tentado;
+    ultimoCodigoErrado = tentado;
+    return voltarInicio(repetiu
+      ? 'Não conectou, mesmo com o código conferido. Alguém pode estar interferindo na conexão. Peça um código novo ou tente em outra rede (por exemplo, os dados móveis).'
+      : 'Os 2 últimos números não conferem. Confira o código e tente de novo.');
+  }
   voltarInicio(salaPar ? 'Não consegui confirmar que é o mesmo aparelho de "' + salaPar.nome + '". Por segurança, não conectei.' : 'Não consegui confirmar o outro aparelho. Por segurança, a sala foi fechada.');
+}
+
+let ultimoCodigoErrado = ''; // convidado: últimos 6 números que não conferiram
+
+function avisoErroCodigo() {
+  let li = $('avisoErro');
+  if (!li) {
+    li = document.createElement('li'); li.className = 'pedido'; li.id = 'avisoErro';
+    li.innerHTML = '<span class="nm"></span>';
+    $('pedidos').appendChild(li);
+  }
+  li.querySelector('.nm').textContent = errosPin >= MAX_ERROS_PIN
+    ? 'Alguém errou o código 3 vezes. O código parou de valer.'
+    : 'Alguém tentou entrar com o código errado (' + errosPin + ' de ' + MAX_ERROS_PIN + ').';
+  clearTimeout(li._some); li._some = setTimeout(() => li.remove(), 60000);
 }
 
 function avisoVersaoAntiga() {

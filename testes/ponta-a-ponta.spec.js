@@ -52,8 +52,9 @@ test('código com os 2 últimos números errados é recusado, sem pedir aprovaç
   const b = await abrirPonte(browser);
   const codigo = await gerarSala(a);
   await b.page.fill('#inCodigo', errado(codigo));
-  await expect(b.page.locator('#errInicio')).toHaveText('Código errado. Confira os 6 números.', { timeout: 20_000 });
-  await expect(a.page.locator('#pedidos .pedido')).toHaveCount(0);
+  await expect(b.page.locator('#errInicio')).toHaveText('Os 2 últimos números não conferem. Confira o código e tente de novo.', { timeout: 20_000 });
+  await expect(a.page.locator('#pedidos .pedido button')).toHaveCount(0); // não pediu aprovação
+  await expect(a.page.locator('#avisoErro')).toHaveText('Alguém tentou entrar com o código errado (1 de 3).'); // quem gerou o código fica sabendo
   // com o código certo, entra normalmente
   await conectar(a, b, codigo);
   await a.ctx.close(); await b.ctx.close();
@@ -66,7 +67,7 @@ test('depois de 3 tentativas erradas o código para de valer', async ({ browser 
   for (let i = 0; i < 3; i++) {
     const b = await abrirPonte(browser);
     await b.page.fill('#inCodigo', errado(codigo));
-    await expect(b.page.locator('#errInicio')).toHaveText(/Código errado/, { timeout: 20_000 });
+    await expect(b.page.locator('#errInicio')).toHaveText(/não conferem/, { timeout: 20_000 });
     await b.ctx.close();
   }
   await expect(a.page.locator('#errInicio')).toHaveText(/errou o código 3 vezes/, { timeout: 10_000 });
@@ -77,6 +78,17 @@ test('depois de 3 tentativas erradas o código para de valer', async ({ browser 
   await expect(c.page.locator('#errInicio')).not.toHaveText('', { timeout: 20_000 });
   await expect(c.page.locator('#cadeado')).toBeHidden();
   await a.ctx.close(); await c.ctx.close();
+});
+
+test('errar 2 vezes com os mesmos 6 números avisa que alguém pode estar interferindo', async ({ browser }) => {
+  const a = await abrirPonte(browser), b = await abrirPonte(browser);
+  const codigo = await gerarSala(a);
+  await b.page.fill('#inCodigo', errado(codigo));
+  await expect(b.page.locator('#errInicio')).toHaveText(/não conferem/, { timeout: 20_000 });
+  await b.page.fill('#inCodigo', errado(codigo));
+  await expect(b.page.locator('#errInicio')).toHaveText(/mesmo com o código conferido. Alguém pode estar interferindo/, { timeout: 20_000 });
+  await expect(a.page.locator('#avisoErro')).toHaveText(/\(2 de 3\)/);
+  await a.ctx.close(); await b.ctx.close();
 });
 
 test('código de 4 números avisa que agora são 6', async ({ browser }) => {

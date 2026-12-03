@@ -35,8 +35,12 @@ test('Cloudflare invadida, 1ª conexão: o retransmissor no meio não lê nada e
   const b = await abrirPonte(browser, { retransmissor: MAU_WS });
   const codigo = await gerarSala(a);
   await b.page.fill('#inCodigo', codigo);
-  await expect(b.page.locator('#errInicio')).toHaveText(/Código errado/, { timeout: 20_000 });
-  await expect(a.page.locator('#pedidos .pedido')).toHaveCount(0);
+  await expect(b.page.locator('#errInicio')).toHaveText(/não conferem/, { timeout: 20_000 });
+  await expect(a.page.locator('#pedidos .pedido button')).toHaveCount(0);
+  // os dois lados percebem: quem gerou vê "código errado", quem digitou tenta de novo e é avisado
+  await expect(a.page.locator('#avisoErro')).toHaveText(/código errado \(1 de 3\)/);
+  await b.page.fill('#inCodigo', codigo);
+  await expect(b.page.locator('#errInicio')).toHaveText(/Alguém pode estar interferindo/, { timeout: 20_000 });
 
   const log = await logDoInvasor(codigo.slice(0, 4));
   const tipos = [...new Set(log.map((l) => l.t))];
@@ -120,8 +124,9 @@ test('PeerJS invadido, 1ª conexão: o invasor no meio da conexão direta não l
   const inv = await invasorNaSinalizacao(browser, codigo.slice(0, 4));
   const b = await abrirPonte(browser, { direto: true, peerPorta: 9001 }); // o convidado caiu no servidor que mente
   await b.page.fill('#inCodigo', codigo);
-  await expect(b.page.locator('#errInicio')).toHaveText(/Código errado/, { timeout: 20_000 });
-  await expect(a.page.locator('#pedidos .pedido')).toHaveCount(0);
+  await expect(b.page.locator('#errInicio')).toHaveText(/não conferem/, { timeout: 20_000 });
+  await expect(a.page.locator('#pedidos .pedido button')).toHaveCount(0);
+  await expect(a.page.locator('#avisoErro')).toHaveText(/código errado \(1 de 3\)/);
 
   const visto = await vistoPeloInvasor(inv);
   anotar('invasor viu', visto.map((v) => v.de + ':' + v.t).join(', '));
