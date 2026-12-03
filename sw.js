@@ -1,8 +1,8 @@
 // Guarda a "casca" do app no aparelho para abrir instantaneamente.
 // Busca a versão nova em segundo plano (stale-while-revalidate).
-const CACHE = 'ponte-v15';
+const CACHE = 'ponte-v16';
 const COMPARTILHADO = 'ponte-compartilhado';
-const ARQUIVOS = ['./', './index.html', './vendor/peerjs.min.js', './manifest.webmanifest', './icone.svg', './icone-192.png'];
+const ARQUIVOS = ['./', './index.html', './app.js', './style.css', './vendor/peerjs.min.js', './manifest.webmanifest', './icone.svg', './icone-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
