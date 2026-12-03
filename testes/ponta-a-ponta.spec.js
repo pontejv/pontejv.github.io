@@ -199,3 +199,29 @@ test('os segredos (3 últimos números, chave da sala e da conexão salva) nunca
   expect(tudo).not.toContain(chavePar);
   await a.ctx.close(); await b.ctx.close();
 });
+
+test('sala deixada aberta: o início mostra "Voltar" e "Fechar a sala", e fechar encerra para os dois', async ({ browser }) => {
+  const a = await abrirPonte(browser);
+  const b = await abrirPonte(browser);
+  const codigo = await gerarSala(a);
+  await conectar(a, b, codigo);
+  await a.page.click('#btFechar');
+  await a.page.click('#btDeixarAberta');
+  const visivel = codigo.slice(0, 3) + ' ' + codigo.slice(3);
+  await expect(a.page.locator('#btVoltarSala')).toHaveText('Voltar para a sala ' + visivel);
+  await expect(a.page.locator('#btFecharAberta')).toHaveText('Fechar a sala ' + visivel);
+  await expect(a.page.locator('#btGerar')).toBeHidden();   // código novo só depois de fechar
+  await expect(a.page.locator('#inCodigo')).toBeHidden();  // entrar em outra sala também
+  await a.page.click('#btVoltarSala');                     // "Voltar" volta para a mesma sala, ainda conectada
+  await expect(a.page.locator('#vSala')).toBeVisible();
+  await expect(a.page.locator('#cadeado')).toBeVisible();
+  await a.page.click('#btFechar');
+  await a.page.click('#btDeixarAberta');
+  await a.page.click('#btFecharAberta');
+  await expect(a.page.locator('#btGerar')).toBeVisible();
+  await expect(a.page.locator('#inCodigo')).toBeVisible();
+  await expect(a.page.locator('#btFecharAberta')).toBeHidden();
+  await expect(a.page.locator('#btVoltarSala')).toBeHidden();
+  await expect(b.page.locator('#vSala')).toBeHidden({ timeout: 15_000 }); // fechou para o outro também
+  await a.ctx.close(); await b.ctx.close();
+});

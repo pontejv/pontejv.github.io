@@ -62,11 +62,14 @@
       </div>
       <button class="pri big hidden" id="btVoltarSala">Voltar para a sala</button>
       <button class="pri big" id="btGerar">Gerar código</button>
+      <button class="big perigo hidden" id="btFecharAberta">Fechar a sala</button>
+      <div id="blocoEntrar">
       <div class="ou"><span>ou</span></div>
       <label class="rotulo-campo" for="inCodigo">Tem um código? Digite aqui</label>
       <div class="row">
         <input type="text" id="inCodigo" class="codein" placeholder="000000" maxlength="7" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" spellcheck="false" aria-label="Código da sala">
         <button id="btEntrar">Entrar</button>
+      </div>
       </div>
       <div class="err" id="errInicio"></div>
     </div>

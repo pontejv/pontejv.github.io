@@ -3,7 +3,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 24;
+const VERSAO = 25;
 const PREFIXO = 'ponte-cp-v2-';
 const DIGITOS = 3;         // os 3 primeiros números: acham a sala (os servidores veem)
 const DIGITOS_PIN = 3;     // os 3 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
@@ -46,8 +46,14 @@ function mostrar(v) {
   if (fundo.parentNode !== destino) destino.append(fundo);
   if (comFundo && !matchMedia('(prefers-reduced-motion: reduce)').matches) fundo.unpauseAnimations(); else fundo.pauseAnimations();
   $('btVoltarSala').classList.toggle('hidden', !(v === 'vInicio' && naSala));
-  $('btGerar').classList.toggle('pri', !naSala); // com sala aberta, o destaque é "Voltar para a sala"
-  if (naSala) $('btVoltarSala').textContent = 'Voltar para a sala ' + codigoVisivel();
+  // com sala aberta: só "Voltar para a sala" e "Fechar a sala"; depois de fechar voltam "Gerar código" e o campo do código
+  $('btGerar').classList.toggle('hidden', naSala);
+  $('blocoEntrar').classList.toggle('hidden', naSala);
+  $('btFecharAberta').classList.toggle('hidden', !naSala);
+  if (naSala) {
+    $('btVoltarSala').textContent = 'Voltar para a sala ' + codigoVisivel();
+    $('btFecharAberta').textContent = 'Fechar a sala ' + codigoVisivel();
+  }
   window.scrollTo(0, 0);
 }
 function setStatus(txt, estado) { $('txtStatus').textContent = txt; $('dot').className = 'dot ' + (estado || ''); }
@@ -64,6 +70,7 @@ $('btEntrar').onclick = entrarPeloCampo;
 $('inCodigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') entrarPeloCampo(); });
 $('inCodigo').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, DIGITOS_TOTAL); $('errInicio').textContent = ''; if (e.target.value.length === DIGITOS_TOTAL) entrarPeloCampo(); });
 $('btVoltarSala').onclick = () => mostrar('vSala');
+$('btFecharAberta').onclick = () => fecharSala(''); // fecha para os dois, como "Sair e fechar a sala"
 
 // ---------- apresentação ----------
 // Só aparece sozinha na primeira visita (nunca no app instalado, no "Compartilhar" ou voltando para uma sala).
