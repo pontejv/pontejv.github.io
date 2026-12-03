@@ -63,7 +63,7 @@
 
   <section id="vSobre" class="hidden">
     <div class="sobre">
-      <div class="sobre-topo"><button class="min" id="btUsarAgora">Usar agora →</button></div>
+      <div class="sobre-topo"><button class="pri" id="btUsarAgora">Usar agora →</button></div>
       <div class="identidade">
         <img class="logo-grande" src="icone.svg" alt="">
         <h1 class="nome">Ponte</h1>
@@ -77,6 +77,14 @@
         <li><span class="num">3</span><div>Aceite a entrada e mande o que quiser. Os dois lados enviam e recebem.</div></li>
       </ol>
       <p class="dica-instalar">Dica: instale o Ponte para abrir com um toque. No início, toque em <b>Instalar como app</b>.</p>
+
+      <h2>Vantagens</h2>
+      <ul class="vantagens">
+        <li><svg class="ic2" viewBox="0 0 24 24" aria-hidden="true"><rect class="tom" x="2" y="4" width="15" height="10.5" rx="1.5"/><path d="M1 18h12"/><rect class="tom" x="15.5" y="8" width="7" height="13" rx="1.5"/><path d="M18.5 18.3h1"/></svg><div><b>Qualquer aparelho</b><span>Celular, computador ou tablet, em qualquer navegador.</span></div></li>
+        <li><svg class="ic2" viewBox="0 0 24 24" aria-hidden="true"><circle class="tom" cx="12" cy="8" r="4"/><path d="M5 20.5a7 7 0 0 1 14 0"/><path d="M3.5 3.5l17 17"/></svg><div><b>Sem cadastro</b><span>Sem conta, sem senha, sem instalar.</span></div></li>
+        <li><svg class="ic2" viewBox="0 0 24 24" aria-hidden="true"><path class="tom" d="M13.5 2L4 14h7l-1.5 8L19 10h-7z"/></svg><div><b>Em segundos</b><span>Um código de 4 números e o arquivo já está do outro lado.</span></div></li>
+        <li><svg class="ic2" viewBox="0 0 24 24" aria-hidden="true"><rect class="tom" x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M10 9.5l-2.5 2.5 2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/></svg><div><b>Grátis e aberto</b><span>Custo zero, e o código é aberto para qualquer um conferir.</span></div></li>
+      </ul>
 
       <h2>Por que é seguro</h2>
       <div class="caminho" aria-hidden="true">
@@ -122,13 +130,6 @@
           <p>A página tem uma Content Security Policy (CSP): o próprio navegador só deixa o Ponte falar com o próprio site, com o servidor de apresentação e com o retransmissor. Mesmo que alguém quisesse, o navegador bloquearia o envio para qualquer outro lugar. Dá para conferir no código-fonte da página.</p>
           <h3>8. Teste você mesmo</h3>
           <p>No computador, abra o Ponte e aperte <b>F12</b> (ou botão direito → Inspecionar) e vá na aba <b>Rede</b> (Network). Conecte com outro aparelho e mande um arquivo. Na conexão direta, o arquivo nem aparece ali: ele vai pelo canal WebRTC entre os aparelhos, sem passar por servidor. Pelo retransmissor, aparece só a conexão WebSocket com <code>ponte.pontejv.workers.dev</code>, e o conteúdo dela são bytes embaralhados. Para ver o canal direto por dentro, abra <code>chrome://webrtc-internals</code> no Chrome.</p>
-          <h3>9. Vantagens</h3>
-          <ul>
-            <li>Funciona em qualquer aparelho com navegador: celular, computador, tablet.</li>
-            <li>Sem conta, sem cadastro, sem instalar (mas dá para instalar como app, é um PWA).</li>
-            <li>Custo zero: só serviços gratuitos.</li>
-            <li>Código aberto: qualquer um pode ler, estudar e conferir.</li>
-          </ul>
         </div>
       </details>
 
@@ -155,6 +156,7 @@
         </div>
       </div>
     </div>
+    <div class="aviso hidden" id="avisoQueda"><span>Não consigo falar com o outro aparelho. Ele pode ter fechado a sala.</span><button id="btAvisoFechar">Fechar sala</button></div>
     <div class="row formsalvar hidden" id="formSalvar">
       <input type="text" id="inNomePar" placeholder="Nome da conexão" maxlength="40" autocomplete="off">
       <button class="pri" id="btConfirmarSalvar">Salvar</button>

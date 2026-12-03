@@ -3,7 +3,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 17;
+const VERSAO = 18;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -224,8 +224,21 @@ function falhaConvidado(msg) {
   limparTransporte();
   agendarReconexao(2000);
 }
+// Reconectando há mais de 2 min: avisa que o outro pode ter fechado (o aviso de "fechar" se perde
+// se o aparelho dele estava sem internet). Continua tentando por trás até os 20 min; se voltar, o aviso some.
+const AVISO_QUEDA = 2 * 60 * 1000;
+let desdeQueda = 0;
+function conferirQueda() {
+  const ver = salaAtiva && !souHost && desdeQueda && Date.now() - desdeQueda > AVISO_QUEDA && !conns.some((c) => c.open);
+  $('avisoQueda').classList.toggle('hidden', !ver);
+}
+setInterval(conferirQueda, 5000);
+$('btAvisoFechar').onclick = () => fecharSala('');
+
 function agendarReconexao(ms) {
   if (!salaAtiva || souHost) return;
+  if (!desdeQueda) desdeQueda = Date.now();
+  $('cadeado').classList.add('hidden'); // sem conexão, sem cadeado
   setStatus('Reconectando…', 'off');
   clearTimeout(tReconectar);
   tReconectar = setTimeout(() => {
@@ -297,7 +310,7 @@ function voltarInicio(msg) {
   $('pedidos').innerHTML = '';
   encerrarConexoes();
   limparMinhaPasta();
-  naSala = false;
+  naSala = false; desdeQueda = 0; $('avisoQueda').classList.add('hidden');
   mostrar('vInicio');
   $('errInicio').textContent = msg || '';
 }
@@ -549,6 +562,7 @@ function conectado() {
 
 function atualizarStatusConectado() {
   const abertas = conns.filter((c) => c.open);
+  if (abertas.length) { desdeQueda = 0; conferirQueda(); }
   // "Salvar conexão" só aparece com exatamente dois aparelhos; se os dois já têm conexão salva, mostra o nome dela
   const jaSalva = abertas.length === 1 && (salaPar || pares.find((p) => p.outro && p.outro === abertas[0]._ap));
   $('btSalvar').classList.toggle('hidden', abertas.length !== 1);
@@ -789,9 +803,8 @@ function receber(c, m) {
   switch (m.t) {
     case 'hello': c._nome = m.nome; atualizarStatusConectado(); break;
     case 'bye':
-      // o outro apertou "Fechar sala"
-      if (!souHost) return fecharSala('A sala foi fechada no outro aparelho.');
-      saiuDeVez = true; setTimeout(atualizarStatusConectado, 50); break;
+      // o outro escolheu "Sair e fechar a sala": fecha para todos, seja quem for que gerou o código
+      return fecharSala('A sala foi fechada no outro aparelho.');
     case 'fechou': return fecharSala('A sala foi fechada no outro aparelho.');
     case 'text': addItem({ ...m.item, mine: false, done: true }); break;
     case 'file-start': {
@@ -1005,7 +1018,7 @@ const voltouPraSala = (async () => {
   ativarSala();
   ultimaAtividade = s.ultima; // ativarSala marcou atividade agora; mantém a contagem dos 20 min de antes
   if (souHost) { $('txtCodigo').textContent = codigo; setStatus('Reabrindo a sala…'); peerFalhou = false; conectarAnfitriao(0); }
-  else { $('caixaEspera').classList.add('hidden'); setStatus('Reconectando…', 'off'); conectarConvidado(codigo); }
+  else { $('caixaEspera').classList.add('hidden'); setStatus('Reconectando…', 'off'); desdeQueda = Date.now(); conectarConvidado(codigo); }
   return true;
 })();
 // Compartilhado pelo menu "Compartilhar" do celular (app instalado): fotos, vídeos, arquivos, links.
