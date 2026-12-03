@@ -14,5 +14,8 @@ module.exports = defineConfig({
     { command: 'npx wrangler dev --port 8787 --ip 127.0.0.1', cwd: 'worker', port: 8787, reuseExistingServer: !process.env.CI, timeout: 120_000,
       env: { WRANGLER_SEND_METRICS: 'false' } },
     { command: 'npx peer --port 9000 --host 127.0.0.1', port: 9000, reuseExistingServer: !process.env.CI },
+    // servidores do invasor (testes/ataques.spec.js): retransmissor malicioso e um PeerJS que mente
+    { command: 'node testes/invasor/retransmissor-malicioso.js', port: 8788, reuseExistingServer: !process.env.CI },
+    { command: 'npx peer --port 9001 --host 127.0.0.1', port: 9001, reuseExistingServer: !process.env.CI },
   ],
 });

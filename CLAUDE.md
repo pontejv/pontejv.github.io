@@ -21,6 +21,7 @@ Publicado em https://pontejv.github.io (repositório `pontejv/pontejv.github.io`
   - `testes/criptografia.spec.js`: ECDH + AES-GCM do `app.js` (chega igual, retransmissor só vê bytes embaralhados, pacote alterado é descartado).
   - `testes/pake.spec.js`: a prova de identidade (código certo/errado, canal diferente, ataque "no meio" no retransmissor).
   - `testes/retransmissor.spec.js`: o Worker (origem, formato da sala, "ocupado", "sem-host", repasse).
+  - `testes/ataques.spec.js`: testes de invasão (retransmissor malicioso em `testes/invasor/`, PeerJS que mente, código vazado, injeção antes da prova, chamado forjado/repetido, conteúdo malicioso). O teste "LIMITE" mostra o ataque que funciona: servidor invadido + 6 números vazados + aceitar sem conferir.
   - `testes/ponta-a-ponta.spec.js`: dois navegadores (retransmissor e conexão direta com PeerJS local), aprovação, arquivo conferido byte a byte, código errado, bloqueio após 3 erros, conexões salvas (e troca de chave das antigas), volta após recarregar, e que nenhum segredo passa pelos servidores.
 - CI: `.github/workflows/testes.yml` roda tudo a cada push. Só publique com os testes passando. Mudou segurança ou protocolo? Acrescente ou ajuste teste junto.
 
