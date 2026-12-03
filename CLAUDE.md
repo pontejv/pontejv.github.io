@@ -27,4 +27,4 @@ Publicado em https://pontejv.github.io (repositório `pontejv/pontejv.github.io`
 - Custo zero: só serviços gratuitos que não peçam cartão. O usuário já recusou o TURN da Cloudflare (pede cartão) e o da Metered (500 MB/mês).
 - A sala não cai quando a tela apaga: reconecta sozinha e só fecha no botão (Sair → fechar a sala) ou depois de 20 minutos parada.
 - Quem recebe não aceita arquivo por arquivo (o usuário recusou). Só a entrada na sala é aprovada.
-- Repositório público: nada de dados pessoais, chaves ou tokens no código. O nome do autor (João Vitor Fernandes Silva) foi autorizado pelo usuário.
+- Repositório público: nada de dados pessoais, chaves ou tokens no código. O usuário autorizou o nome do autor (João Vitor Fernandes Silva), o curso (Engenharia de Software) e a faculdade (ULBRA). Escrever sempre como estudante, nunca como "projeto da ULBRA".

@@ -3,7 +3,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 16;
+const VERSAO = 17;
 const PREFIXO = 'ponte-cp-v1-';
 const DIGITOS = 4;
 const CHUNK = 64 * 1024;
@@ -55,7 +55,7 @@ $('btVoltarSala').onclick = () => mostrar('vSala');
 // Só aparece sozinha na primeira visita (nunca no app instalado, no "Compartilhar" ou voltando para uma sala).
 // Depois fica no link "Como funciona", no rodapé do início.
 $('btComoFunciona').onclick = () => mostrar('vSobre');
-$('btUsar').onclick = () => mostrar('vInicio');
+$('btUsar').onclick = $('btUsarAgora').onclick = () => mostrar('vInicio');
 (() => {
   const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const primeira = !localStorage.getItem('ponte-viu-apresentacao') && !instalado && !location.search && !localStorage.getItem('ponte-sala');
@@ -556,7 +556,7 @@ function atualizarStatusConectado() {
   $('btSalvar').textContent = jaSalva ? '✓ ' + jaSalva.nome : 'Salvar conexão';
   if (abertas.length !== 1 || jaSalva) $('formSalvar').classList.add('hidden');
   $('cadeado').classList.toggle('hidden', !abertas.length);
-  $('cadeado').textContent = abertas.some((c) => c.viaServidor) ? '🔒 Criptografado · via retransmissor' : '🔒 Criptografado · direto';
+  $('txtCadeado').textContent = abertas.some((c) => c.viaServidor) ? 'Criptografado · via retransmissor' : 'Criptografado · direto';
   if (abertas.length) setStatus('Conectado com ' + [...new Set(abertas.map((c) => c._nome))].join(', ') + ' · ' + codigo, 'on');
   else if (souHost) { setStatus(saiuDeVez ? 'O outro aparelho saiu. Código: ' + codigo : tChamado ? textoEspera() : 'Esperando o outro aparelho… Código: ' + codigo, 'off'); $('txtCodigo').textContent = codigo; $('caixaEspera').classList.remove('hidden'); }
   else setStatus(salaAtiva ? 'Reconectando…' : 'Desconectado da sala', 'off');

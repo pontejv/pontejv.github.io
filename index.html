@@ -8,7 +8,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self' https://0.peerjs.com wss://0.peerjs.com wss://ponte.pontejv.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Mande arquivos e links entre quaisquer aparelhos em segundos. Sem conta, sem cadastro, nada fica salvo.">
-<meta name="theme-color" content="#0e0f12">
+<meta name="theme-color" content="#141b33">
 <title>Ponte</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icone.svg">
@@ -30,9 +30,9 @@
       </div>
       <button class="min hidden" id="btAtualizar" title="Buscar a versão mais nova">Atualizar</button>
       <div class="instalar hidden" id="instalar">
-        <button class="min" id="btLogo">Baixar app</button>
+        <button class="min" id="btLogo">Instalar como app</button>
         <div class="pop hidden" id="pop">
-          <button class="pri" id="btInstalar">Baixar app</button>
+          <button class="pri" id="btInstalar">Instalar como app</button>
           <div class="dica hidden" id="dica"></div>
         </div>
       </div>
@@ -56,13 +56,14 @@
       <div class="err" id="errInicio"></div>
     </div>
     <footer class="rodape">
-      <div>🔒 Sem conta · Nada fica salvo · <button class="link" id="btComoFunciona">Como funciona</button></div>
+      <div><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Sem conta · Nada fica salvo · <button class="link" id="btComoFunciona">Como funciona</button></div>
       <div>Feito por João Vitor Fernandes Silva</div>
     </footer>
   </section>
 
   <section id="vSobre" class="hidden">
     <div class="sobre">
+      <div class="sobre-topo"><button class="min" id="btUsarAgora">Usar agora →</button></div>
       <div class="identidade">
         <img class="logo-grande" src="icone.svg" alt="">
         <h1 class="nome">Ponte</h1>
@@ -75,22 +76,19 @@
         <li><span class="num">2</span><div>Em um deles, toque em <b>Gerar código</b>. No outro, digite os 4 números.</div></li>
         <li><span class="num">3</span><div>Aceite a entrada e mande o que quiser. Os dois lados enviam e recebem.</div></li>
       </ol>
+      <p class="dica-instalar">Dica: instale o Ponte para abrir com um toque. No início, toque em <b>Instalar como app</b>.</p>
 
       <h2>Por que é seguro</h2>
       <div class="caminho" aria-hidden="true">
-        <div class="ap">📱<span>Seu aparelho</span></div>
-        <div class="trilho"><i class="pacote">📄</i></div>
-        <div class="ap">💻<span>Outro aparelho</span></div>
+        <div class="ap"><svg class="ic" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M11 4h2M12 17v.01"/></svg></div>
+        <div class="trilho"><span class="viaja"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span></div>
+        <div class="ap"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/></svg></div>
       </div>
-      <p class="legenda">O arquivo vai direto de um aparelho para o outro, embaralhado no caminho.</p>
-      <div class="zero"><b>0</b> arquivos guardados na internet</div>
-
-      <div class="naopede">
-        <div class="rotulo">O Ponte não pede</div>
-        <ul><li>✗ Conta</li><li>✗ E-mail</li><li>✗ Senha</li><li>✗ Permissões</li></ul>
-      </div>
+      <p class="legenda">Direto de um aparelho para o outro, trancado no caminho.</p>
+      <ul class="selos"><li>Sem conta</li><li>Sem senha</li><li>Sem e-mail</li><li>Nada na nuvem</li></ul>
 
       <ul class="garantias">
+        <li><b>O Ponte só vê o que você escolher.</b> Fotos, contatos, senhas e outros arquivos do aparelho ficam fora do alcance de qualquer site. Quem garante isso é o próprio navegador.</li>
         <li><b>Criptografado de ponta a ponta.</b> Só os dois aparelhos conseguem ler o que é enviado.</li>
         <li><b>Ninguém entra sem você aceitar.</b> Ter o código não basta: quem abriu a sala aprova cada aparelho.</li>
         <li><b>Nada fica salvo.</b> Não existe banco de dados. Fechou a sala, tudo some.</li>
@@ -102,7 +100,6 @@
       <ul class="links">
         <li><a href="https://github.com/pontejv/pontejv.github.io" target="_blank" rel="noopener">Código aberto no GitHub <span>todo o código, linha por linha</span></a></li>
         <li><a href="https://developer.mozilla.org/en-US/observatory/analyze?host=pontejv.github.io" target="_blank" rel="noopener">Mozilla Observatory <span>nota de segurança do site</span></a></li>
-        <li><a href="https://transparencyreport.google.com/safe-browsing/search?url=pontejv.github.io" target="_blank" rel="noopener">Google Safe Browsing <span>o Google diz se o site é perigoso</span></a></li>
         <li><a href="https://www.virustotal.com/gui/domain/pontejv.github.io" target="_blank" rel="noopener">VirusTotal <span>mais de 90 antivírus analisam o endereço</span></a></li>
       </ul>
 
@@ -119,9 +116,13 @@
           <p>Não existe banco de dados nem armazenamento na nuvem. O que é enviado fica só na memória das abas abertas. O retransmissor guarda a sala na memória apenas enquanto alguém está conectado. As conexões salvas guardam no seu aparelho só um nome e uma chave, nunca o que foi enviado.</p>
           <h3>5. Quem pode entrar</h3>
           <p>O código tem 4 números, mas quem abriu a sala aprova cada aparelho. Quem foi aceito recebe uma chave secreta da sala, para voltar sozinho se a tela apagar ou a internet oscilar.</p>
-          <h3>6. A trava do navegador</h3>
+          <h3>6. O que um site consegue ver</h3>
+          <p>O navegador roda cada site isolado do resto do aparelho (o <i>sandbox</i>). Um site não consegue ler suas fotos, contatos ou pastas: ele só recebe um arquivo quando você mesmo o escolhe na janela de seleção do sistema, ou o arrasta para a página. Não existe jeito de um site "varrer" o celular ou o computador.</p>
+          <h3>7. A trava do navegador</h3>
           <p>A página tem uma Content Security Policy (CSP): o próprio navegador só deixa o Ponte falar com o próprio site, com o servidor de apresentação e com o retransmissor. Mesmo que alguém quisesse, o navegador bloquearia o envio para qualquer outro lugar. Dá para conferir no código-fonte da página.</p>
-          <h3>7. Vantagens</h3>
+          <h3>8. Teste você mesmo</h3>
+          <p>No computador, abra o Ponte e aperte <b>F12</b> (ou botão direito → Inspecionar) e vá na aba <b>Rede</b> (Network). Conecte com outro aparelho e mande um arquivo. Na conexão direta, o arquivo nem aparece ali: ele vai pelo canal WebRTC entre os aparelhos, sem passar por servidor. Pelo retransmissor, aparece só a conexão WebSocket com <code>ponte.pontejv.workers.dev</code>, e o conteúdo dela são bytes embaralhados. Para ver o canal direto por dentro, abra <code>chrome://webrtc-internals</code> no Chrome.</p>
+          <h3>9. Vantagens</h3>
           <ul>
             <li>Funciona em qualquer aparelho com navegador: celular, computador, tablet.</li>
             <li>Sem conta, sem cadastro, sem instalar (mas dá para instalar como app, é um PWA).</li>
@@ -131,7 +132,7 @@
         </div>
       </details>
 
-      <div class="autor">Feito por <b>João Vitor Fernandes Silva</b>, estudante. Código aberto.</div>
+      <div class="autor">Feito por <b>João Vitor Fernandes Silva</b>, estudante de Engenharia de Software na ULBRA. Código aberto.</div>
       <button class="pri big" id="btUsar">Usar o Ponte</button>
     </div>
   </section>
@@ -141,7 +142,7 @@
       <div>
         <div class="marca">Ponte</div>
         <div class="status"><span class="dot" id="dot"></span><span id="txtStatus">Conectando…</span></div>
-        <div class="cadeado hidden" id="cadeado"></div>
+        <div class="cadeado hidden" id="cadeado"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="txtCadeado"></span></div>
       </div>
       <div class="direita">
         <button class="min hidden" id="btSalvar">Salvar conexão</button>

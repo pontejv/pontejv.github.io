@@ -6,7 +6,9 @@
 }
 * { box-sizing:border-box; border-radius:0; }
 html,body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); -webkit-font-smoothing:antialiased; }
-body { min-height:100dvh; display:flex; justify-content:center; }
+/* fundo noturno: azul-marinho em cima, escurecendo para baixo; fica parado ao rolar */
+body::before { content:""; position:fixed; inset:0; z-index:-1; background:linear-gradient(180deg, #141b33 0%, var(--bg) 70%); pointer-events:none; }
+body { min-height:100dvh; display:flex; justify-content:center; background:transparent; }
 main { width:100%; max-width:560px; padding:28px 20px 32px; display:flex; flex-direction:column; min-height:100dvh; }
 .hidden { display:none !important; }
 
@@ -123,22 +125,24 @@ button.link:hover { color:var(--ink); background:none; }
 .passos { list-style:none; margin:0; padding:0; }
 .passos li { display:flex; gap:14px; align-items:flex-start; padding:10px 0; line-height:1.5; font-size:.95rem; }
 .passos .num { font-family:var(--mono); color:var(--acc2); border:1px solid var(--line); width:28px; height:28px; display:flex; align-items:center; justify-content:center; flex-shrink:0; font-size:.8rem; }
-.caminho { display:flex; align-items:center; gap:10px; padding:22px 0 10px; }
-.caminho .ap { font-size:2rem; text-align:center; width:84px; flex-shrink:0; line-height:1; }
-.caminho .ap span { display:block; font-size:.7rem; color:var(--sub); margin-top:8px; }
-.trilho { flex:1; height:2px; background:repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); position:relative; margin-bottom:18px; }
-.pacote { position:absolute; top:-11px; left:0; font-style:normal; font-size:1rem; animation:viagem 2.4s ease-in-out infinite; }
-@keyframes viagem { 0% { left:0; opacity:0; } 15% { opacity:1; } 85% { opacity:1; } 100% { left:calc(100% - 16px); opacity:0; } }
-@media (prefers-reduced-motion: reduce) { .pacote { animation:none; left:calc(50% - 8px); } }
-.legenda { color:var(--sub); font-size:.85rem; line-height:1.5; text-align:center; margin:4px 0 0; }
+.dica-instalar { color:var(--sub); font-size:.85rem; line-height:1.5; margin:8px 0 0; }
+.dica-instalar b { color:var(--ink); font-weight:500; }
+.caminho { display:flex; align-items:center; gap:12px; padding:18px 0 6px; }
+.caminho .ap { width:56px; height:56px; flex-shrink:0; border-radius:50%; background:rgba(91,140,255,.14); border:1px solid rgba(91,140,255,.35); color:var(--acc2); display:flex; align-items:center; justify-content:center; }
+.caminho .ap .ic { width:26px; height:26px; }
+.trilho { flex:1; height:2px; background:linear-gradient(90deg, var(--acc), var(--ok)); position:relative; }
+.viaja { position:absolute; top:50%; left:0; width:34px; height:34px; margin-top:-17px; border-radius:50%; background:#10141f; border:1px solid var(--ok); color:var(--ok); display:flex; align-items:center; justify-content:center; animation:viagem 2.8s ease-in-out infinite; }
+.viaja .ic { width:17px; height:17px; }
+@keyframes viagem { 0% { left:0; opacity:0; } 15% { opacity:1; } 85% { opacity:1; } 100% { left:calc(100% - 34px); opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .viaja { animation:none; left:calc(50% - 17px); } }
+.legenda { color:var(--sub); font-size:.85rem; line-height:1.5; text-align:center; margin:12px 0 0; }
 .legenda.esq { text-align:left; margin:-4px 0 12px; }
-.zero { text-align:center; margin:16px 0 0; font-size:.9rem; color:var(--sub); }
-.zero b { color:var(--ok); font-family:var(--mono); font-size:1.3rem; margin-right:4px; }
-.naopede { border:1px solid var(--line); padding:14px 16px; margin-top:24px; }
-.naopede ul { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px 22px; }
-.naopede li { color:var(--err); font-size:.92rem; }
+.selos { list-style:none; margin:16px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+.selos li { font-size:.8rem; padding:6px 12px; border-radius:99px; background:rgba(62,207,142,.12); color:var(--ok); }
+.ic { width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; vertical-align:-.12em; flex-shrink:0; }
+.sobre-topo { display:flex; justify-content:flex-end; }
 .garantias { list-style:none; margin:18px 0 0; padding:0; }
-.garantias li { padding:12px 0; border-bottom:1px solid var(--line); line-height:1.5; font-size:.9rem; color:var(--sub); }
+.garantias li { padding:10px 0; line-height:1.5; font-size:.9rem; color:var(--sub); }
 .garantias li b { color:var(--ink); font-weight:500; }
 .links { list-style:none; margin:0; padding:0; border:1px solid var(--line); }
 .links li + li { border-top:1px solid var(--line); }
@@ -163,3 +167,4 @@ button.link:hover { color:var(--ink); background:none; }
 #popSair button { text-align:left; }
 button.perigo { color:var(--err); }
 button.perigo:hover { border-color:var(--err); }
+.cadeado .ic, .rodape .ic { color:var(--ok); margin-right:3px; }
