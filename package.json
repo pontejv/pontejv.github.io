@@ -1,0 +1,13 @@
+{
+  "name": "ponte",
+  "private": true,
+  "description": "Testes da Ponte. O site em si não tem build: estes pacotes servem só para testar.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "wrangler": "^4.170.0",
+    "ws": "^8.23.1"
+  }
+}

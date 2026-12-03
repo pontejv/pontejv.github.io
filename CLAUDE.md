@@ -14,6 +14,12 @@ Publicado em https://pontejv.github.io (repositório `pontejv/pontejv.github.io`
 
 ## Rodar e testar
 - Servidor local: configuração `ponte` em `.claude/launch.json` (http://localhost:5173).
+- Testes: `npm install` e depois `npm test` (Playwright). Sobem o site em localhost:5173 e o retransmissor local com o wrangler (127.0.0.1:8787); nada fala com produção.
+  - `testes/estatico.spec.js`: CSP, VERSAO = CACHE, arquivos do service worker, origens do Worker, nada de chave no código.
+  - `testes/criptografia.spec.js`: ECDH + AES-GCM do `app.js` (chega igual, retransmissor só vê bytes embaralhados, pacote alterado é descartado).
+  - `testes/retransmissor.spec.js`: o Worker (origem, formato da sala, "ocupado", "sem-host", repasse).
+  - `testes/ponta-a-ponta.spec.js`: dois navegadores, sala, aprovação, texto e arquivo de 3 MB conferido byte a byte.
+- CI: `.github/workflows/testes.yml` roda tudo a cada push. Só publique com os testes passando. Mudou segurança ou protocolo? Acrescente ou ajuste teste junto.
 
 ## Publicação
 - Push na `main` publica o site. Só faça push quando o usuário pedir.
