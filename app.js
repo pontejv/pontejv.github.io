@@ -3,7 +3,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 25;
+const VERSAO = 26;
 const PREFIXO = 'ponte-cp-v2-';
 const DIGITOS = 3;         // os 3 primeiros números: acham a sala (os servidores veem)
 const DIGITOS_PIN = 3;     // os 3 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
@@ -12,7 +12,20 @@ const MAX_ERROS_PIN = 3;   // depois de 3 tentativas com o código errado, o có
 const CHUNK = 64 * 1024;
 const $ = (id) => document.getElementById(id);
 const ehCelular = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-const MEU_NOME = ehCelular ? 'Celular' : 'Computador';
+// Nome que o outro lado vê ("iPhone · Safari", "Computador Windows · Edge"), para saber quem está pedindo para entrar
+function nomeDoAparelho() {
+  const ua = navigator.userAgent;
+  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1); // iPad novo finge ser Mac
+  const sist = /iPhone|iPod/.test(ua) ? 'iPhone' : ipad ? 'iPad'
+    : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android' : 'Tablet Android')
+    : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'Chromebook'
+    : /Macintosh|Mac OS/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux'
+    : ehCelular ? 'Celular' : 'Computador';
+  const nav = /Edg/.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
+    : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Chrome|CriOS/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : '';
+  return nav ? sist + ' · ' + nav : sist;
+}
+const MEU_NOME = nomeDoAparelho();
 
 let peer = null, conns = [], souHost = false, codigo = '';
 let itens = [];            // {id, kind, name, size, mime, text, from, time, mine, blob, url, progress, done}
@@ -655,6 +668,7 @@ function avisoVersaoAntiga() {
 
 function aceitar(c) {
   tirarPedido(c);
+  $('avisoErro')?.remove(); // o aparelho certo entrou: o aviso de código errado não serve mais
   c._aceito = true;
   const velhas = conns.filter((o) => c._id && o._id === c._id); // conexão antiga do mesmo aparelho, que caiu
   conns = conns.filter((o) => !velhas.includes(o)).concat(c);
@@ -820,7 +834,8 @@ document.addEventListener('click', () => $('popSalvas').classList.add('hidden'))
 // Na sala: salvar a conexão com o outro aparelho
 $('btSalvar').onclick = () => {
   const outro = conns.find((c) => c.open);
-  $('inNomePar').value = (MEU_NOME + '-' + ((outro && outro._nome) || 'outro')).toLowerCase();
+  const curto = (n) => n.split(' · ')[0]; // só o aparelho, sem o navegador
+  $('inNomePar').value = (curto(MEU_NOME) + '-' + curto((outro && outro._nome) || 'outro')).toLowerCase();
   $('formSalvar').classList.remove('hidden'); $('inNomePar').focus(); $('inNomePar').select();
 };
 $('inNomePar').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btConfirmarSalvar').click(); });
