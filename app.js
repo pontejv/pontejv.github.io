@@ -3,7 +3,7 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 20;
+const VERSAO = 21;
 const PREFIXO = 'ponte-cp-v2-';
 const DIGITOS = 4;         // os 4 primeiros números: acham a sala (os servidores veem)
 const DIGITOS_PIN = 2;     // os 2 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
