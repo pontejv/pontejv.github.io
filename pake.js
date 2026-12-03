@@ -8,7 +8,7 @@
 //  aparelho ao outro. Quem controlasse um deles poderia se colocar no meio e
 //  trocar as chaves. Aqui os dois lados provam um ao outro que conhecem o mesmo
 //  segredo, que nunca passa pelos servidores:
-//    - "pin":  os 2 últimos dígitos do código (os 4 primeiros só acham a sala);
+//    - "pin":  os 3 últimos dígitos do código (os 3 primeiros só acham a sala);
 //    - "sala": a chave da sala, para quem já foi aceito e está voltando, ou a
 //              chave de uma conexão salva.
 //  A prova fica amarrada ao canal criptografado de verdade (impressões digitais

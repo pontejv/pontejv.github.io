@@ -20,11 +20,24 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<!-- a ponte da logo, animada: um ponto entra pela esquerda, atravessa e sai pela direita, e cada pilar acende quando ele passa.
+     Fica no meio da tela inicial e grande no topo da apresentação (app.js, mostrar). -->
+<svg id="fundoPonte" viewBox="100 250 1520 420" aria-hidden="true" focusable="false">
+  <path id="fpTrilho" fill="none" d="M40 700 L165 635 C450 400 800 290 1030 293 C1250 296 1420 370 1560 447 L1680 512"/>
+  <path class="fp-deck" d="M165 635 C450 400 800 290 1030 293 C1250 296 1420 370 1560 447 C1400 385 1230 345 1030 350 C800 356 600 440 440 635 Z"/>
+  <path class="fp-pilar" d="M695 473 L805 432 L805 632 L695 632 Z"><animate attributeName="opacity" dur="7s" repeatCount="indefinite" values=".1;.1;.55;.1;.1" keyTimes="0;.38;.39;.63;1"/></path>
+  <path class="fp-pilar" d="M1037 390 L1143 380 L1143 583 L1037 583 Z"><animate attributeName="opacity" dur="7s" repeatCount="indefinite" values=".1;.1;.55;.1;.1" keyTimes="0;.59;.6;.84;1"/></path>
+  <path class="fp-pilar" d="M1328 405 L1408 415 L1408 517 L1328 517 Z"><animate attributeName="opacity" dur="7s" repeatCount="indefinite" values=".1;.1;.55;.12" keyTimes="0;.77;.78;1"/></path>
+  <g class="fp-ponto" opacity="0">
+    <animate attributeName="opacity" dur="7s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;.08;.92;1"/>
+    <circle r="13"><animateMotion dur="7s" repeatCount="indefinite"><mpath href="#fpTrilho"/></animateMotion></circle>
+  </g>
+</svg>
 <main>
 
   <section id="vInicio" class="hidden">
     <div class="cabeca">
-      <div></div>
+      <img class="logo-mini" src="icone.svg" alt="Ponte">
       <div class="direita">
       <div class="instalar hidden" id="caixaSalvas">
         <button class="min" id="btSalvas">Salvas</button>
@@ -43,7 +56,7 @@
     <ul class="pedidos" id="chamados"></ul>
     <div class="centro">
       <div class="identidade">
-        <img class="logo-grande" src="icone.svg" alt="">
+        <div class="vaga-ponte" id="vagaPonte"></div>
         <h1 class="nome">Ponte</h1>
         <p class="frase">Mande arquivos e links entre quaisquer aparelhos, em segundos.</p>
       </div>
@@ -65,6 +78,7 @@
 
   <section id="vSobre" class="hidden">
     <div class="sobre">
+      <div class="vaga-sobre" id="vagaSobre"></div>
       <div class="sobre-topo"><button class="pri" id="btUsarAgora">Usar agora →</button></div>
       <div class="identidade">
         <img class="logo-grande" src="icone.svg" alt="">
@@ -121,7 +135,7 @@
 
       <ul class="garantias">
         <li><b>O Ponte só vê o que você escolher.</b> Fotos, contatos, senhas e outros arquivos do aparelho ficam fora do alcance de qualquer site. Quem garante isso é o próprio navegador.</li>
-        <li><b>Criptografado de ponta a ponta.</b> Só os dois aparelhos conseguem ler o que é enviado. Nem quem cuida dos servidores consegue: os 2 últimos números do código nunca saem dos aparelhos.</li>
+        <li><b>Criptografado de ponta a ponta.</b> Só os dois aparelhos conseguem ler o que é enviado. Nem quem cuida dos servidores consegue: os 3 últimos números do código nunca saem dos aparelhos.</li>
         <li><b>Ninguém entra sem você aceitar.</b> Ter o código não basta: quem abriu a sala aprova cada aparelho.</li>
         <li><b>Nada fica salvo.</b> Não existe banco de dados. Fechou a sala, tudo some.</li>
         <li><b>Você escolhe ao sair.</b> Dá para deixar a sala aberta ou fechar e apagar tudo. Aberta, os arquivos continuam enquanto o outro aparelho estiver nela, ou por até 20 minutos parada.</li>
@@ -139,7 +153,7 @@
         <summary>Como funciona por dentro</summary>
         <div class="txt">
           <h3>1. Como os aparelhos se encontram</h3>
-          <p>Quem gera o código se registra num servidor de apresentação (PeerJS) com um nome como <code>ponte-cp-v2-4827</code>, feito só com os 4 primeiros números do código. O outro aparelho procura esse nome. O servidor só troca os "endereços" dos dois (a sinalização do WebRTC: ofertas SDP e candidatos ICE). Um servidor STUN do Google ajuda cada aparelho a descobrir o próprio IP público.</p>
+          <p>Quem gera o código se registra num servidor de apresentação (PeerJS) com um nome como <code>ponte-cp-v2-482</code>, feito só com os 3 primeiros números do código. O outro aparelho procura esse nome. O servidor só troca os "endereços" dos dois (a sinalização do WebRTC: ofertas SDP e candidatos ICE). Um servidor STUN do Google ajuda cada aparelho a descobrir o próprio IP público.</p>
           <h3>2. A conexão direta</h3>
           <p>Com os endereços trocados, os aparelhos abrem um canal WebRTC entre si. O WebRTC obriga criptografia (DTLS), então o caminho já nasce protegido. O arquivo é cortado em pedaços de 64 KB, com controle de fluxo para não estourar a memória. Arquivos acima de 16 MB vão sendo gravados numa área privada do navegador (OPFS), que é apagada ao fechar a sala.</p>
           <h3>3. Quando a rede bloqueia</h3>
@@ -147,7 +161,7 @@
           <h3>4. Por que nada fica salvo</h3>
           <p>Não existe banco de dados nem armazenamento na nuvem. O que é enviado fica só na memória das abas abertas. O retransmissor guarda a sala na memória apenas enquanto alguém está conectado. As conexões salvas guardam no seu aparelho só um nome e uma chave, nunca o que foi enviado.</p>
           <h3>5. Por que nem os servidores conseguem ler</h3>
-          <p>Os servidores só apresentam um aparelho ao outro, mas quem controlasse um deles poderia tentar se colocar no meio e trocar as chaves. Para impedir isso, o código tem 6 números: os 4 primeiros acham a sala (os servidores veem), e os 2 últimos nunca saem dos aparelhos. Com eles, os dois lados fazem um PAKE (CPace, do IETF, no grupo ristretto255): provam um ao outro que conhecem os mesmos números sem enviá-los, e a prova fica amarrada ao canal criptografado de verdade (as impressões digitais do DTLS na conexão direta, as chaves ECDH no retransmissor). Se alguém estiver no meio, cada lado vê um canal diferente e a prova falha. Quem tenta adivinhar tem 1 chance em 100 a cada tentativa, e o código para de valer depois de 3 erros.</p>
+          <p>Os servidores só apresentam um aparelho ao outro, mas quem controlasse um deles poderia tentar se colocar no meio e trocar as chaves. Para impedir isso, o código tem 6 números: os 3 primeiros acham a sala (os servidores veem), e os 3 últimos nunca saem dos aparelhos. Com eles, os dois lados fazem um PAKE (CPace, do IETF, no grupo ristretto255): provam um ao outro que conhecem os mesmos números sem enviá-los, e a prova fica amarrada ao canal criptografado de verdade (as impressões digitais do DTLS na conexão direta, as chaves ECDH no retransmissor). Se alguém estiver no meio, cada lado vê um canal diferente e a prova falha. Quem tenta adivinhar tem 1 chance em 1.000 a cada tentativa, e o código para de valer depois de 3 erros.</p>
           <h3>6. Quem pode entrar</h3>
           <p>Mesmo com o código certo, quem abriu a sala aprova cada aparelho. Quem foi aceito recebe uma chave secreta da sala (por dentro do canal protegido), para voltar sozinho se a tela apagar ou a internet oscilar. As conexões salvas funcionam do mesmo jeito: a chave delas fica só nos dois aparelhos, e cada conexão confere sozinha que o outro lado é o mesmo aparelho de sempre.</p>
           <h3>7. O que um site consegue ver</h3>

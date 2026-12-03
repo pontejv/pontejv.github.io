@@ -42,7 +42,7 @@ test('Cloudflare invadida, 1ª conexão: o retransmissor no meio não lê nada e
   await b.page.fill('#inCodigo', codigo);
   await expect(b.page.locator('#errInicio')).toHaveText(/Alguém pode estar interferindo/, { timeout: 20_000 });
 
-  const log = await logDoInvasor(codigo.slice(0, 4));
+  const log = await logDoInvasor(codigo.slice(0, 3));
   const tipos = [...new Set(log.map((l) => l.t))];
   anotar('invasor viu', 'mensagens decifradas: ' + tipos.join(', '));
   expect(log.length).toBeGreaterThan(0);                              // ele decifrou a camada do retransmissor...
@@ -104,7 +104,7 @@ async function invasorNaSinalizacao(browser, cod4, { pin } = {}) {
         ch.on('data', deH);
         ch.on('open', () => {
           if (pin) {
-            // o invasor sabe os 2 últimos números: faz uma prova separada com cada lado, cada uma no seu canal
+            // o invasor sabe os 3 últimos números: faz uma prova separada com cada lado, cada uma no seu canal
             pg = Pake.autenticacao({ papel: 'anfitriao', codigo: cod4, vinculo: vinculoDe(cg), enviar: (m) => cg.send(m), segredoPara: () => pin });
             ph = Pake.autenticacao({ papel: 'convidado', codigo: cod4, vinculo: vinculoDe(ch), enviar: (m) => ch.send(m), modo: 'pin', segredo: pin });
             for (const m of filaG.splice(0)) pg.receber(m);
@@ -121,7 +121,7 @@ const vistoPeloInvasor = (inv) => inv.page.evaluate(() => window.__visto.map((x)
 test('PeerJS invadido, 1ª conexão: o invasor no meio da conexão direta não lê nada', async ({ browser }) => {
   const a = await abrirPonte(browser, { direto: true });
   const codigo = await gerarSala(a);
-  const inv = await invasorNaSinalizacao(browser, codigo.slice(0, 4));
+  const inv = await invasorNaSinalizacao(browser, codigo.slice(0, 3));
   const b = await abrirPonte(browser, { direto: true, peerPorta: 9001 }); // o convidado caiu no servidor que mente
   await b.page.fill('#inCodigo', codigo);
   await expect(b.page.locator('#errInicio')).toHaveText(/não conferem/, { timeout: 20_000 });
@@ -138,7 +138,7 @@ test('PeerJS invadido, 1ª conexão: o invasor no meio da conexão direta não l
 test('LIMITE: PeerJS invadido + invasor que viu os 6 números + anfitrião que aceita sem conferir → o invasor lê tudo', async ({ browser }) => {
   const a = await abrirPonte(browser, { direto: true });
   const codigo = await gerarSala(a);
-  const inv = await invasorNaSinalizacao(browser, codigo.slice(0, 4), { pin: codigo.slice(4) });
+  const inv = await invasorNaSinalizacao(browser, codigo.slice(0, 3), { pin: codigo.slice(3) });
   const b = await abrirPonte(browser, { direto: true, peerPorta: 9001 });
   await b.page.fill('#inCodigo', codigo);
   // o anfitrião vê um pedido normal ("Computador quer entrar") e aceita
@@ -169,7 +169,7 @@ test('quem viu o código entra junto: o anfitrião vê dois pedidos iguais (fraq
   await a.ctx.close(); await b.ctx.close(); await inv.ctx.close();
 });
 
-test('invasor que só sabe os 4 primeiros números: mensagens antes da prova são ignoradas', async ({ browser }) => {
+test('invasor que só sabe os 3 primeiros números: mensagens antes da prova são ignoradas', async ({ browser }) => {
   const a = await abrirPonte(browser), inv = await abrirPonte(browser);
   const codigo = await gerarSala(a);
   await inv.page.evaluate(async (cod4) => {
@@ -181,7 +181,7 @@ test('invasor que só sabe os 4 primeiros números: mensagens antes da prova sã
     const item = { id: 'x', kind: 'text', text: 'INJETADO', from: 'Celular', time: Date.now() };
     for (const m of [{ t: 'aceito', chave: 'x' }, { t: 'hello', nome: 'Invasor' }, { t: 'text', item }, { t: 'file-start', item: { ...item, kind: 'file', name: 'virus.exe', size: 3 } },
       { t: 'par', par: { id: 'p', nome: 'invasor', chave: 'k' }, de: 'ap' }, { t: 'bye' }, { t: 'fechou' }]) c.send(m);
-  }, codigo.slice(0, 4));
+  }, codigo.slice(0, 3));
   await a.page.waitForTimeout(1500);
   await expect(a.page.locator('#vSala')).toBeVisible();            // "bye"/"fechou" não fecharam a sala
   await expect(a.page.locator('#itens li')).toHaveCount(0);        // nada injetado apareceu
@@ -213,8 +213,8 @@ test('chamado de conexão salva forjado é ignorado; repetido (replay) aparece, 
     ws.on('open', () => setTimeout(() => { ws.close(); ok(); }, 500)); ws.on('error', ok);
   });
   // forjado: sabe o id da conexão e do aparelho, mas não tem a chave
-  await chamar(JSON.stringify({ par: par.id, codigo: '1234', quando: Date.now(), de: 'x', nome: 'Invasor', tag: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }));
-  await chamar(JSON.stringify({ par: par.id, codigo: '1234', quando: Date.now(), de: 'x', nome: 'Invasor', chave: 'chute' }));
+  await chamar(JSON.stringify({ par: par.id, codigo: '123', quando: Date.now(), de: 'x', nome: 'Invasor', tag: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' }));
+  await chamar(JSON.stringify({ par: par.id, codigo: '123', quando: Date.now(), de: 'x', nome: 'Invasor', chave: 'chute' }));
   await b.page.waitForTimeout(1000);
   await expect(b.page.locator('#chamados .pedido')).toHaveCount(0);
 

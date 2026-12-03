@@ -21,7 +21,7 @@ Feito por João Vitor Fernandes Silva, estudante de Engenharia de Software na UL
            (ECDH + AES-GCM: ele só vê bytes embaralhados)
 ```
 
-- **Encontro:** quem gera o código se registra no servidor público do [PeerJS](https://peerjs.com) como `ponte-cp-v2-XXXX`, com os 4 primeiros números. O servidor só troca os "endereços" (sinalização WebRTC).
+- **Encontro:** quem gera o código se registra no servidor público do [PeerJS](https://peerjs.com) como `ponte-cp-v2-XXX`, com os 3 primeiros números. O servidor só troca os "endereços" (sinalização WebRTC).
 - **Conexão direta:** canal WebRTC entre os aparelhos, com criptografia obrigatória (DTLS). O arquivo não passa por servidor.
 - **Retransmissor (plano B):** redes de empresa e faculdade costumam bloquear a conexão direta. Aí os dados passam por um Cloudflare Worker (`worker/`), por WebSocket na porta 443. Antes, os aparelhos combinam uma chave (ECDH P-256) e cada pedaço sai cifrado com AES-GCM de 256 bits.
 - **Nada salvo:** sem banco de dados. O que é enviado fica só na memória das abas abertas (arquivos acima de 16 MB vão para uma área privada do navegador, a OPFS, apagada ao fechar a sala).
@@ -30,10 +30,10 @@ Feito por João Vitor Fernandes Silva, estudante de Engenharia de Software na UL
 
 Os servidores só apresentam um aparelho ao outro. Mas quem controlasse um deles poderia tentar se colocar no meio e trocar as chaves. Para impedir isso:
 
-- O código tem **6 números**. Os 4 primeiros acham a sala (os servidores veem). Os **2 últimos nunca saem dos aparelhos**.
+- O código tem **6 números**. Os 3 primeiros acham a sala (os servidores veem). Os **3 últimos nunca saem dos aparelhos**.
 - Com eles, os dois lados fazem um **PAKE** ([CPace](https://datatracker.ietf.org/doc/draft-irtf-cfrg-cpace/), do IETF, no grupo ristretto255): provam um ao outro que conhecem os mesmos números sem enviá-los (`pake.js`).
 - A prova fica **amarrada ao canal criptografado de verdade**: as impressões digitais do DTLS na conexão direta, as chaves ECDH no retransmissor. Se alguém estiver no meio, cada lado vê um canal diferente, e a prova falha.
-- Quem tenta adivinhar tem **1 chance em 100 por tentativa**, e o código para de valer depois de **3 erros**.
+- Quem tenta adivinhar tem **1 chance em 1.000 por tentativa**, e o código para de valer depois de **3 erros**.
 - Mesmo com o código certo, quem abriu a sala **aprova cada aparelho**.
 - **Conexões salvas** usam uma chave que fica só nos dois aparelhos. O chamado leva só uma etiqueta (HMAC) feita com ela, e a sala confere sozinha que o outro lado é o mesmo aparelho de sempre.
 

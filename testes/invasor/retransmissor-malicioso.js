@@ -82,7 +82,7 @@ wss.on('connection', (ws, req) => {
     if (dono && dono.readyState === 1) dono.send(JSON.stringify({ t: 'entrou', id: 'c' + (++n), nome: u.searchParams.get('nome') || '', chave: '', uid: '', extra }));
     return setTimeout(() => ws.close(), 200);
   }
-  const cod = (u.pathname.match(/^\/sala\/(\d{4})$/) || [])[1];
+  const cod = (u.pathname.match(/^\/sala\/(\d{3,4})$/) || [])[1];
   if (!cod) return ws.close();
   const sala = salas[cod] = salas[cod] || {};
   ws.on('message', (d, bin) => { if (!bin && String(d) === 'ping') ws.send('pong'); });

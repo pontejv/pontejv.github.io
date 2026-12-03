@@ -1,6 +1,6 @@
 # Ponte
 
-Site (PWA) para mandar arquivos e links entre quaisquer aparelhos em segundos. Funciona com salas de código de 6 números (4 acham a sala, 2 só os aparelhos conhecem) e conexão direta entre os aparelhos (WebRTC/PeerJS). Nada fica salvo: fechou a sala, tudo some.
+Site (PWA) para mandar arquivos e links entre quaisquer aparelhos em segundos. Funciona com salas de código de 6 números (3 acham a sala, 3 só os aparelhos conhecem) e conexão direta entre os aparelhos (WebRTC/PeerJS). Nada fica salvo: fechou a sala, tudo some.
 
 Publicado em https://pontejv.github.io (repositório `pontejv/pontejv.github.io`, GitHub Pages).
 
@@ -33,8 +33,8 @@ Publicado em https://pontejv.github.io (repositório `pontejv/pontejv.github.io`
 - **Velocidade acima de tudo:** abrir e mandar em segundos. Recuse ou questione qualquer coisa que acrescente passos, login ou cadastro.
 - **App clean:** explicações ficam na tela de apresentação ("Como funciona"), não espalhadas no app. A apresentação aparece sozinha só na 1ª visita.
 - **Segurança que dá para provar:** tudo pelo retransmissor vai cifrado de ponta a ponta (ECDH + AES-GCM); nunca mandar nada em claro por ele.
-- **Segredos nunca passam pelos servidores** (PeerJS e retransmissor): os 2 últimos números do código, a chave da sala e a chave das conexões salvas. Toda conexão faz a prova do `pake.js` amarrada ao canal antes de qualquer outra mensagem. O teste "os segredos nunca passam pelos servidores" confere isso.
-- O `worker/` não muda sem necessidade: mudança nele precisa de `wrangler deploy` (só o usuário faz). A CSP do `index.html` lista os únicos endereços permitidos: serviço novo precisa entrar nela (e ser explicado na apresentação).
+- **Segredos nunca passam pelos servidores** (PeerJS e retransmissor): os 3 últimos números do código, a chave da sala e a chave das conexões salvas. Toda conexão faz a prova do `pake.js` amarrada ao canal antes de qualquer outra mensagem. O teste "os segredos nunca passam pelos servidores" confere isso.
+- O `worker/` não muda sem necessidade: mudança nele precisa de `npx wrangler deploy` dentro de `worker/`; o Claude pode fazer esse deploy (o usuário autorizou), sempre depois dos testes passando. A CSP do `index.html` lista os únicos endereços permitidos: serviço novo precisa entrar nela (e ser explicado na apresentação).
 - Nada guardado em nuvem. O retransmissor só repassa; não armazena arquivos.
 - Custo zero: só serviços gratuitos que não peçam cartão. O usuário já recusou o TURN da Cloudflare (pede cartão) e o da Metered (500 MB/mês).
 - A sala não cai quando a tela apaga: reconecta sozinha e só fecha no botão (Sair → fechar a sala) ou depois de 20 minutos parada.

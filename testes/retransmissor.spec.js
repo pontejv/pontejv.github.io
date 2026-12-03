@@ -26,6 +26,7 @@ test('recusa sites que não são a Ponte', async () => {
 test('recusa endereços fora do formato de sala', async () => {
   await expect(aberto(conectar('12?papel=host'))).rejects.toThrow('HTTP 404');
   await expect(aberto(conectar('abcd?papel=host'))).rejects.toThrow('HTTP 404');
+  await expect(aberto(conectar('12345?papel=host'))).rejects.toThrow('HTTP 404');
 });
 
 test('convidado sem anfitrião recebe "sem-host"', async () => {

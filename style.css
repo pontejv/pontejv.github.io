@@ -176,3 +176,18 @@ button.perigo:hover { border-color:var(--err); }
 .vantagens b { display:block; color:var(--ink); font-size:.95rem; font-weight:500; margin-bottom:2px; }
 .ic2 { width:34px; height:34px; flex-shrink:0; fill:none; stroke:var(--acc2); stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
 .ic2 .tom { fill:rgba(91,140,255,.22); }
+
+/* ponte animada da logo: no meio da tela inicial e grande no topo da apresentação (some ao rolar) */
+#fundoPonte { display:none; width:100%; height:auto; pointer-events:none; }
+body.com-fundo #fundoPonte { display:block; }
+#fundoPonte .fp-deck { fill:var(--acc); fill-opacity:.07; stroke:var(--acc); stroke-opacity:.3; stroke-width:1.2; vector-effect:non-scaling-stroke; }
+#fundoPonte .fp-pilar { fill:var(--acc); opacity:.1; }
+#fundoPonte .fp-ponto circle { fill:#a9c1ff; }
+.logo-mini { width:30px; height:30px; border-radius:50%; display:block; }
+.vaga-ponte { width:100%; max-width:400px; margin:0 auto 18px; }
+.sobre { position:relative; }
+.vaga-sobre { position:absolute; z-index:-1; top:30px; left:50%; width:min(150vw, 1000px); transform:translateX(-50%); pointer-events:none;
+  -webkit-mask-image:linear-gradient(#000 45%, transparent 100%); mask-image:linear-gradient(#000 45%, transparent 100%); }
+.vaga-sobre .fp-ponto { display:none; } /* na apresentação, sem a bolinha: só os pilares acendendo */
+html, body { overflow-x:clip; } /* a ponte grande passa da largura da tela sem criar rolagem para o lado */
+@media (prefers-reduced-motion: reduce) { #fundoPonte .fp-ponto { display:none; } }

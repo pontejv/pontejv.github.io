@@ -3,10 +3,10 @@
 //  O servidor público do PeerJS só apresenta um aparelho ao outro;
 //  os arquivos vão direto de um para o outro, sem passar por nuvem.
 // ================================================================
-const VERSAO = 23;
+const VERSAO = 24;
 const PREFIXO = 'ponte-cp-v2-';
-const DIGITOS = 4;         // os 4 primeiros números: acham a sala (os servidores veem)
-const DIGITOS_PIN = 2;     // os 2 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
+const DIGITOS = 3;         // os 3 primeiros números: acham a sala (os servidores veem)
+const DIGITOS_PIN = 3;     // os 3 últimos: só os aparelhos conhecem (provam que é o aparelho certo, ver pake.js)
 const DIGITOS_TOTAL = DIGITOS + DIGITOS_PIN;
 const MAX_ERROS_PIN = 3;   // depois de 3 tentativas com o código errado, o código para de valer
 const CHUNK = 64 * 1024;
@@ -38,6 +38,13 @@ function icone(mime, nome) {
 }
 function mostrar(v) {
   for (const s of ['vInicio', 'vSala', 'vSobre']) $(s).classList.toggle('hidden', s !== v);
+  // fundo animado só fora da sala; parado na sala (economiza bateria) e para quem pediu menos movimento
+  const comFundo = v !== 'vSala', fundo = $('fundoPonte');
+  document.body.classList.toggle('com-fundo', comFundo);
+  // no meio da tela inicial (no lugar da logo); na apresentação, grande no topo, atrás do texto
+  const destino = v === 'vSobre' ? $('vagaSobre') : $('vagaPonte');
+  if (fundo.parentNode !== destino) destino.append(fundo);
+  if (comFundo && !matchMedia('(prefers-reduced-motion: reduce)').matches) fundo.unpauseAnimations(); else fundo.pauseAnimations();
   $('btVoltarSala').classList.toggle('hidden', !(v === 'vInicio' && naSala));
   $('btGerar').classList.toggle('pri', !naSala); // com sala aberta, o destaque é "Voltar para a sala"
   if (naSala) $('btVoltarSala').textContent = 'Voltar para a sala ' + codigoVisivel();
@@ -91,7 +98,7 @@ function entrarNaTelaDaSala() {
 const INATIVIDADE = 20 * 60 * 1000;
 let salaAtiva = false;    // a sala está "de pé" (sobrevive a quedas)
 let chaveSala = '';       // segredo da sala, só quem foi aceito conhece (nunca passa pelos servidores)
-let pinSala = '';         // os 2 últimos números do código
+let pinSala = '';         // os 3 últimos números do código
 let fichaSala = '';       // anfitrião: identifica esta sala no retransmissor (para voltar a ela); não é segredo
 let errosPin = 0;         // anfitrião: tentativas de entrar com o código que não deram certo
 let meuId = uid();        // identifica este aparelho na sala (para trocar a conexão velha pela nova)
@@ -221,7 +228,7 @@ function reabrirAnfitriao(ms) {
 function entrarSala(cod, par, chavePar) {
   cod = (cod || '').replace(/\D/g, '');
   if (!par && cod.length !== DIGITOS_TOTAL) {
-    $('errInicio').textContent = cod.length === DIGITOS ? 'O código agora tem 6 números. Se o outro aparelho mostra só 4, atualize o Ponte nele.' : 'O código tem 6 números.';
+    $('errInicio').textContent = cod.length === 4 ? 'O código agora tem 6 números. Se o outro aparelho mostra só 4, atualize o Ponte nele.' : 'O código tem 6 números.';
     return;
   }
   if (par && cod.length !== DIGITOS) return;
@@ -600,7 +607,7 @@ function falhaAutenticacao(c, r) {
   if (c._extra) return; // caminho direto extra que não deu certo: segue pelo que já funciona
   if (r.motivo === 'tempo' || r.motivo === 'invalido') {
     if (salaAtiva) return agendarReconexao(3000);
-    return voltarInicio('O outro aparelho não respondeu. Se ele mostra um código de 4 números, atualize o Ponte nele.');
+    return voltarInicio('O outro aparelho não respondeu. Confira o código e, se não der certo, atualize o Ponte nos dois aparelhos.');
   }
   if (r.modo === 'pin') {
     if (r.motivo === 'bloqueado') return voltarInicio('Esse código parou de valer depois de 3 tentativas erradas. Peça um código novo.');
@@ -610,7 +617,7 @@ function falhaAutenticacao(c, r) {
     ultimoCodigoErrado = tentado;
     return voltarInicio(repetiu
       ? 'Não conectou, mesmo com o código conferido. Alguém pode estar interferindo na conexão. Peça um código novo ou tente em outra rede (por exemplo, os dados móveis).'
-      : 'Os 2 últimos números não conferem. Confira o código e tente de novo.');
+      : 'Os 3 últimos números não conferem. Confira o código e tente de novo.');
   }
   voltarInicio(salaPar ? 'Não consegui confirmar que é o mesmo aparelho de "' + salaPar.nome + '". Por segurança, não conectei.' : 'Não consegui confirmar o outro aparelho. Por segurança, a sala foi fechada.');
 }
@@ -879,7 +886,7 @@ function ligarCaixa() {
     try { ws.send(JSON.stringify({ t: 'expulsar', id: m.id })); } catch {} // chamado entregue
     let x; try { x = JSON.parse(m.extra); } catch { return; }
     const p = x && pares.find((q) => q.id === x.par);
-    if (!p || !/^\d{4}$/.test(x.codigo) || typeof x.tag !== 'string' || !(Math.abs(Date.now() - x.quando) < 10 * 60 * 1000)) return;
+    if (!p || !/^\d{3}$/.test(x.codigo) || typeof x.tag !== 'string' || !(Math.abs(Date.now() - x.quando) < 10 * 60 * 1000)) return;
     const chave = await chaveDoChamado(p, x);
     if (chave) chamadoRecebido(p, x, chave);
   };

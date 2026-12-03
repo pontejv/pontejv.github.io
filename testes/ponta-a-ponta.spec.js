@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const { abrirPonte, gerarSala } = require('./ajuda');
 
-const errado = (cod) => cod.slice(0, 4) + String((Number(cod.slice(4)) + 1) % 100).padStart(2, '0');
+const errado = (cod) => cod.slice(0, 3) + String((Number(cod.slice(3)) + 1) % 1000).padStart(3, '0');
 
 async function conectar(a, b, codigo) {
   await b.page.fill('#inCodigo', codigo);
@@ -47,12 +47,12 @@ for (const direto of [false, true]) {
   });
 }
 
-test('código com os 2 últimos números errados é recusado, sem pedir aprovação', async ({ browser }) => {
+test('código com os 3 últimos números errados é recusado, sem pedir aprovação', async ({ browser }) => {
   const a = await abrirPonte(browser);
   const b = await abrirPonte(browser);
   const codigo = await gerarSala(a);
   await b.page.fill('#inCodigo', errado(codigo));
-  await expect(b.page.locator('#errInicio')).toHaveText('Os 2 últimos números não conferem. Confira o código e tente de novo.', { timeout: 20_000 });
+  await expect(b.page.locator('#errInicio')).toHaveText('Os 3 últimos números não conferem. Confira o código e tente de novo.', { timeout: 20_000 });
   await expect(a.page.locator('#pedidos .pedido button')).toHaveCount(0); // não pediu aprovação
   await expect(a.page.locator('#avisoErro')).toHaveText('Alguém tentou entrar com o código errado (1 de 3).'); // quem gerou o código fica sabendo
   // com o código certo, entra normalmente
@@ -167,7 +167,7 @@ for (const direto of [false, true]) {
   });
 }
 
-test('os segredos (2 últimos números, chave da sala e da conexão salva) nunca passam pelos servidores', async ({ browser }) => {
+test('os segredos (3 últimos números, chave da sala e da conexão salva) nunca passam pelos servidores', async ({ browser }) => {
   test.setTimeout(120_000);
   const a = await abrirPonte(browser, { direto: true });
   const b = await abrirPonte(browser, { direto: true });

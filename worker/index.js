@@ -14,8 +14,8 @@ const dec = new TextDecoder();
 
 export default {
   async fetch(req, env) {
-    // /sala/1234 = sala por código · /sala/ap-xxxx = "caixa de chamados" de um aparelho (conexões salvas)
-    const m = new URL(req.url).pathname.match(/^\/sala\/(\d{4}|ap-[a-z0-9]{12,48})$/);
+    // /sala/123 = sala por código (1234 = versão antiga) · /sala/ap-xxxx = "caixa de chamados" de um aparelho (conexões salvas)
+    const m = new URL(req.url).pathname.match(/^\/sala\/(\d{3,4}|ap-[a-z0-9]{12,48})$/);
     if (!m || req.headers.get('Upgrade') !== 'websocket') return new Response('Ponte', { status: 404 });
     if (!ORIGENS.includes(req.headers.get('Origin') || '')) return new Response('proibido', { status: 403 });
     return env.SALAS.get(env.SALAS.idFromName(m[1])).fetch(req);
